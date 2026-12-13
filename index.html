@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="log">
+<title>log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common.css">
+<style>
+  .top{border-bottom-color:var(--ink)}
+  .log{display:block;text-decoration:none;color:inherit;border-left:4px solid var(--c);padding:14px 16px}
+  .log .h{display:flex;align-items:center;gap:10px}
+  .log .h svg{width:30px;height:30px;color:var(--c);flex:none}
+  .log .h b{font-size:18px;flex:1}
+  .log .h .n{font-size:22px;font-weight:700;color:var(--c);font-variant-numeric:tabular-nums}
+  .log .h .n small{font-size:13px;font-weight:500;margin-left:2px}
+  .log .s{font-size:13px;color:var(--sub);margin:4px 0 0 40px}
+  .log .links{display:flex;gap:8px;margin:10px 0 0 40px}
+  .log .links a{font-size:14px;text-decoration:none;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:4px 14px}
+  .log .links a.main{background:var(--c);color:#fff}
+  .log.soon{opacity:.6}
+  .foot{text-align:center;font-size:12px;margin-top:20px}
+  .foot a{color:var(--sub)}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <h1>log <span class="muted" style="font-weight:400;font-size:14px">移動ログ</span></h1>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定" style="color:var(--ink)"></button>
+</div></header>
+
+<main id="main"></main>
+
+<script src="common.js"></script>
+<script>
+'use strict';
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(render);
+
+// 各ログの入口。cache:件数と最後の記録日を出すためのキャッシュ(各ページが保存したもの)
+const LOGS = [
+  { kind: 'flight', name: '飛行機', unit: '便', color: '#1e4f8f', cache: 'log.flight.all',
+    links: [['記録', 'flight/'], ['振り返り', 'flight/view.html']] },
+  { kind: 'ship', name: '船', unit: '便', color: '#127079', cache: 'log.ship.all', soon: '準備中(第2段階)', links: [] },
+  // バスは、logのバスのページができるまで、今のバスログへ(バスログの全件キャッシュから件数を出す)
+  { kind: 'bus', name: 'バス', unit: '回', color: '#14513d', cache: 'buslog.all',
+    links: [['記録', '../buslog/'], ['振り返り', '../buslog/view.html']], note: 'バスログで開きます' },
+];
+
+function render() {
+  $('#main').innerHTML = LOGS.map(g => {
+    const list = store.get(g.cache, null);
+    const n = Array.isArray(list) ? list.length : null;
+    const last = Array.isArray(list) ? list.map(e => e.date || '').filter(Boolean).sort().pop() : '';
+    const sub = g.soon ? g.soon
+      : n === null ? 'まだこの端末で開いていません'
+      : `最後の記録 ${last ? last.replace(/-/g, '/') : 'なし'}${g.note ? '・' + g.note : ''}`;
+    return `<section class="card log${g.soon ? ' soon' : ''}" style="--c:${g.color}">
+      <div class="h">${ICON[g.kind]}<b>${esc(g.name)}</b>${n !== null ? `<span class="n">${n.toLocaleString('ja-JP')}<small>${g.unit}</small></span>` : ''}</div>
+      <div class="s">${esc(sub)}</div>
+      ${g.links.length ? `<div class="links">${g.links.map(([l, h], i) => `<a class="${i === 0 ? 'main' : ''}" href="${h}">${l}</a>`).join('')}</div>` : ''}
+    </section>`;
+  }).join('') + '<p class="foot"><a href="tools/admin.html">管理ページ</a></p>';
+}
+render();
+if (needsSetup()) openSettings(render);
+</script>
+</body>
+</html>
