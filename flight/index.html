@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="飛行機ログ">
+<title>飛行機 | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .noLine{display:flex;align-items:baseline;gap:6px}
+  #noField input{max-width:100%}
+  .after{border-color:var(--accent)}
+  .after p{margin:0 0 4px}
+  .after .actions{margin-top:8px}
+</style>
+</head>
+<body class="k-flight">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>飛行機</h1>
+  <nav><a class="on" href="./">記録</a><a href="view.html">振り返り</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="banner" id="editBanner" hidden>
+    <span class="grow" id="editLabel">記録を編集中</span>
+  </div>
+
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="row2">
+      <div class="field" data-k="date"><label for="f-date">日付</label>
+        <input id="f-date" type="date" required></div>
+      <div class="field" id="noField" data-k="no"><label for="f-no">通番</label>
+        <input id="f-no" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next">
+        <div class="hint" id="noHint"></div></div>
+    </div>
+
+    <div class="field" data-k="airline"><label for="f-airline">航空会社</label>
+      <input id="f-airline" list="dl-airline" enterkeyhint="next">
+      <div class="chips" id="airlineChips"></div></div>
+
+    <div class="row2">
+      <div class="field" data-k="code"><label for="f-code">航空会社コード</label>
+        <input id="f-code" list="dl-code" autocapitalize="characters" enterkeyhint="next" maxlength="3">
+        <div class="hint" id="codeHint"></div></div>
+      <div class="field" data-k="flight"><label for="f-flight">便名(数字)</label>
+        <input id="f-flight" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" maxlength="6"></div>
+    </div>
+
+    <div class="route">
+      <div class="field" data-k="from"><label for="f-from">発</label>
+        <input id="f-from" list="dl-ap" autocapitalize="characters" enterkeyhint="next">
+        <div class="hint" id="fromHint"></div></div>
+      <div class="arrow">→</div>
+      <div class="field" data-k="to"><label for="f-to">着</label>
+        <input id="f-to" list="dl-ap" autocapitalize="characters" enterkeyhint="next">
+        <div class="hint" id="toHint"></div></div>
+    </div>
+
+    <div class="row2">
+      <div class="field" data-k="reg"><label for="f-reg">機体</label>
+        <input id="f-reg" list="dl-reg" autocapitalize="characters" enterkeyhint="next" placeholder="JA05XJ">
+        <div class="hint" id="regHint"></div></div>
+      <div class="field" data-k="type"><label for="f-type">機材</label>
+        <input id="f-type" list="dl-type" autocapitalize="characters" enterkeyhint="next" placeholder="B738">
+        <div class="hint" id="typeHint"></div></div>
+    </div>
+
+    <div class="row2">
+      <div class="field" data-k="fare"><label for="f-fare">運賃</label>
+        <input id="f-fare" list="dl-fare" enterkeyhint="next"></div>
+      <div class="field" data-k="cabin"><label for="f-cabin">クラス</label>
+        <input id="f-cabin" list="dl-cabin" enterkeyhint="next"></div>
+    </div>
+
+    <div class="field" data-k="note"><label for="f-note">備考</label>
+      <textarea id="f-note" maxlength="2000"></textarea></div>
+
+    <div class="hint" id="saveHint"></div>
+    <div class="actions">
+      <button class="btn grow" id="save" type="submit">保存</button>
+      <button class="btn sub" id="cancel" type="button" hidden>新規に戻る</button>
+      <button class="btn danger" id="del" type="button" hidden>削除</button>
+    </div>
+  </form>
+
+  <section class="card after" id="after" hidden>
+    <p><strong id="afterTitle"></strong></p>
+    <p class="muted">続けて入力するなら:</p>
+    <div class="actions">
+      <button class="btn sub grow" id="connect" type="button">続けて乗り継ぎ</button>
+      <button class="btn sub grow" id="back" type="button">帰りの便</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>直近の記録 <span class="muted" id="count"></span></h2>
+    <ul class="list" id="recent"></ul>
+  </section>
+
+  <datalist id="dl-airline"></datalist>
+  <datalist id="dl-code"></datalist>
+  <datalist id="dl-ap"></datalist>
+  <datalist id="dl-reg"></datalist>
+  <datalist id="dl-type"></datalist>
+  <datalist id="dl-fare"></datalist>
+  <datalist id="dl-cabin"></datalist>
+</main>
+
+<script src="../common.js"></script>
+<script src="airports.js"></script>
+<script>
+'use strict';
+const KIND = 'flight';
+const KEY = {
+  all: LS.k(KIND, 'all'),        // 全件のキャッシュ(参照ページと共有)
+  draft: LS.k(KIND, 'draft'),    // 下書き { id, e }
+  airlines: LS.k(KIND, 'airlines'), // 最近使った航空会社
+};
+const FIELDS = ['date', 'no', 'airline', 'code', 'flight', 'from', 'to', 'reg', 'type', 'fare', 'cabin', 'note'];
+const LABEL = { date: '日付', airline: '航空会社', from: '発', to: '着', flight: '便名', type: '機材', reg: '機体' };
+const REQUIRED = ['date', 'airline', 'from', 'to'];
+const UPPER = ['code', 'from', 'to', 'reg', 'type'];
+const DEFAULT_CABIN = '普通席';
+
+let all = store.get(KEY.all, []);   // 新しい順
+let opts = {};                       // Notionのセレクト選択肢
+let editId = null;                   // 編集中の記録のID
+let auto = { code: false, type: false }; // 自動で入れた値か(手で変えたら false)
+
+$('#ic').innerHTML = ICON.flight;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(reload);
+
+const inp = k => $('#f-' + k);
+
+// ---- 並び・集計の小物 ----
+const sortEntries = L => L.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || 0) - (a.no || 0));
+const maxNo = () => all.reduce((m, e) => Math.max(m, e.no || 0), 0);
+function apLabel(code) {
+  const a = AIRPORTS[code];
+  return a ? a.name : '';
+}
+
+// ---- フォームの読み書き ----
+function normalize(k, v) {
+  v = (v || '').trim();
+  if (UPPER.includes(k)) v = v.toUpperCase();
+  if (k === 'flight' || k === 'no') v = v.replace(/\D/g, '');
+  return v;
+}
+function readForm() {
+  const e = {};
+  for (const k of FIELDS) e[k] = normalize(k, inp(k).value);
+  return e;
+}
+function fillForm(e) {
+  for (const k of FIELDS) inp(k).value = e[k] == null ? '' : String(e[k]);
+  auto = { code: false, type: false };
+  refresh();
+}
+function newForm(base = {}) {
+  editId = null;
+  fillForm({ date: today(), cabin: DEFAULT_CABIN, ...base });
+  setMode();
+}
+const hasContent = e => FIELDS.some(k => k !== 'date' && k !== 'no' && k !== 'cabin' && e[k]);
+const missing = e => REQUIRED.filter(k => !e[k]);
+
+// ---- 表示の更新(入力のたび) ----
+function refresh() {
+  const e = readForm();
+  const miss = missing(e);
+  $$('.field[data-k]').forEach(f => f.classList.toggle('missing', miss.includes(f.dataset.k)));
+
+  // 通番
+  const nh = $('#noHint');
+  if (!editId) {
+    inp('no').placeholder = `次は #${maxNo() + 1}`;
+    nh.textContent = e.no ? 'この番号で保存' : '空なら自動で振る';
+    nh.className = 'hint';
+  } else {
+    inp('no').placeholder = '';
+    const dup = e.no && all.some(x => x.id !== editId && String(x.no) === e.no);
+    nh.textContent = dup ? `#${e.no} はほかの記録でも使っています` : '';
+    nh.className = 'hint' + (dup ? ' warn' : '');
+  }
+
+  // 空港名
+  for (const k of ['from', 'to']) {
+    const h = $('#' + k + 'Hint'), v = e[k];
+    if (!v) { h.textContent = ''; h.className = 'hint'; continue; }
+    const a = AIRPORTS[v];
+    if (a) { h.textContent = `${a.name}(${a.area})`; h.className = 'hint'; }
+    else if (/^[A-Z]{3}$/.test(v)) { h.textContent = '空港の情報にないコードです。打ち間違いでないか確認してください'; h.className = 'hint warn'; }
+    else { h.textContent = ''; h.className = 'hint'; }
+  }
+
+  // 機体の搭乗回数
+  const rh = $('#regHint');
+  if (e.reg) {
+    const n = all.filter(x => x.reg === e.reg && x.id !== editId).length;
+    rh.textContent = n ? `${n + 1}回目の搭乗` : 'はじめての機体';
+    rh.className = 'hint' + (n ? ' ok' : '');
+  } else rh.textContent = '';
+
+  $('#codeHint').textContent = auto.code && e.code ? '過去の記録から入れました' : '';
+  $('#typeHint').textContent = auto.type && e.type ? '過去の記録から入れました' : '';
+
+  const sh = $('#saveHint');
+  if (!hasContent(e)) { sh.textContent = '日付以外を1つ以上入れると保存できます'; sh.className = 'hint'; }
+  else if (miss.length) { sh.textContent = `${miss.map(k => LABEL[k]).join('・')}が未入力です(このままでも保存できます)`; sh.className = 'hint warn'; }
+  else { sh.textContent = ''; }
+  $('#save').disabled = !hasContent(e);
+
+  store.set(KEY.draft, { id: editId, e: readForm() });
+}
+
+function setMode() {
+  const ed = !!editId;
+  $('#editBanner').hidden = !ed;
+  $('#cancel').hidden = !ed;
+  $('#del').hidden = !ed;
+  $('#save').textContent = ed ? '更新' : '保存';
+  if (ed) {
+    const e = all.find(x => x.id === editId);
+    $('#editLabel').textContent = e && e.no ? `#${e.no} を編集中` : '記録を編集中';
+  }
+  refresh();
+}
+
+// ---- 自動入力(I-1・I-2) ----
+function mostCommon(list) {
+  const c = new Map();
+  list.forEach(v => v && c.set(v, (c.get(v) || 0) + 1));
+  let best = '', n = 0;
+  c.forEach((v, k) => { if (v > n) { best = k; n = v; } });
+  return best;
+}
+function autoCode() {
+  const a = inp('airline').value.trim();
+  if (!a || (inp('code').value && !auto.code)) return;
+  const c = mostCommon(all.filter(x => x.airline === a).map(x => x.code));
+  inp('code').value = c;
+  auto.code = !!c;
+}
+function autoType() {
+  const r = normalize('reg', inp('reg').value);
+  if (!r || (inp('type').value && !auto.type)) return;
+  const hit = all.find(x => x.reg === r && x.type);
+  inp('type').value = hit ? hit.type : '';
+  auto.type = !!hit;
+}
+
+// ---- 入力イベント ----
+FIELDS.forEach(k => {
+  const el = inp(k);
+  el.addEventListener('input', () => {
+    if (k === 'code') auto.code = false;
+    if (k === 'type') auto.type = false;
+    if (k === 'airline') autoCode();
+    if (k === 'reg') autoType();
+    refresh();
+  });
+  el.addEventListener('change', () => {
+    const v = normalize(k, el.value);
+    if (k !== 'note' && v !== el.value.trim()) el.value = v;
+    if (k === 'airline') autoCode();
+    if (k === 'reg') autoType();
+    refresh();
+  });
+});
+
+// Enterで次の欄へ(備考以外)
+$('#form').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || ev.target.tagName === 'TEXTAREA' || ev.isComposing) return;
+  ev.preventDefault();
+  const els = FIELDS.map(inp);
+  const i = els.indexOf(ev.target);
+  if (i >= 0 && els[i + 1]) els[i + 1].focus();
+});
+
+// ---- 候補(datalist・直近の航空会社) ----
+function uniq(list) { return [...new Set(list.filter(Boolean))]; }
+function setList(id, values, labelOf) {
+  $('#' + id).innerHTML = values.map(v => `<option value="${esc(v)}"${labelOf && labelOf(v) ? ` label="${esc(labelOf(v))}"` : ''}></option>`).join('');
+}
+function renderLists() {
+  setList('dl-airline', uniq([...all.map(e => e.airline), ...(opts.airline || [])]));
+  setList('dl-code', uniq([...all.map(e => e.code), ...(opts.code || [])]));
+  setList('dl-type', uniq([...all.map(e => e.type), ...(opts.type || [])]).sort());
+  setList('dl-fare', uniq([...all.map(e => e.fare), ...(opts.fare || [])]));
+  setList('dl-cabin', uniq([DEFAULT_CABIN, ...all.map(e => e.cabin), ...(opts.cabin || [])]));
+  setList('dl-reg', uniq(all.map(e => e.reg)));
+  // 空港:よく使う順 → マスターの残り
+  const cnt = new Map();
+  all.forEach(e => [e.from, e.to].forEach(a => a && cnt.set(a, (cnt.get(a) || 0) + 1)));
+  const used = [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a));
+  setList('dl-ap', uniq([...used, ...Object.keys(AIRPORTS)]), apLabel);
+
+  const recent = uniq([...all.map(e => e.airline), ...store.get(KEY.airlines, [])]).slice(0, 3);
+  $('#airlineChips').innerHTML = recent.map(a => `<button type="button" class="chip" data-a="${esc(a)}">+ ${esc(a)}</button>`).join('');
+}
+$('#airlineChips').addEventListener('click', ev => {
+  const b = ev.target.closest('.chip');
+  if (!b) return;
+  inp('airline').value = b.dataset.a;
+  autoCode();
+  refresh();
+  inp('flight').focus();
+});
+
+// ---- 直近の記録 ----
+function routeText(e) {
+  return (e.from || e.to) ? `${e.from || '?'}→${e.to || '?'}` : '';
+}
+function renderRecent() {
+  const L = all.slice(0, 20);
+  $('#count').textContent = all.length ? `(全${all.length}件)` : '';
+  if (!L.length) { $('#recent').innerHTML = '<li class="muted">まだ記録がありません</li>'; return; }
+  $('#recent').innerHTML = L.map(e => {
+    const d = dayInfo(e.date);
+    const fl = e.flight ? `${e.code}${e.flight} ` : '';
+    const sub = [e.type, e.reg, e.fare, e.cabin && e.cabin !== DEFAULT_CABIN ? e.cabin : ''].filter(Boolean).join(' · ');
+    const miss = missing(e).map(k => LABEL[k]);
+    return `<li data-id="${esc(e.id)}">
+      <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+        <span class="d">${esc(d.y)}/${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>
+        <span class="main">${esc(fl)}${esc(routeText(e))}</span>
+        <span class="muted">${esc(e.airline)}</span></div>
+      ${sub ? `<div class="l2">${esc(sub)}</div>` : ''}
+      ${miss.length ? `<div class="miss">${esc(miss.join('・'))}が未入力</div>` : ''}
+    </li>`;
+  }).join('');
+}
+$('#recent').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  if (!li) return;
+  const e = all.find(x => x.id === li.dataset.id);
+  if (e) startEdit(e);
+});
+
+function startEdit(e) {
+  editId = e.id;
+  fillForm(e);
+  setMode();
+  $('#after').hidden = true;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const firstEmpty = REQUIRED.concat(['flight', 'reg', 'type']).find(k => !e[k]);
+  if (firstEmpty) setTimeout(() => inp(firstEmpty).focus({ preventScroll: true }), 300);
+}
+
+// ---- 保存・削除 ----
+function upsert(e) {
+  const i = all.findIndex(x => x.id === e.id);
+  if (i >= 0) all[i] = e; else all.push(e);
+  sortEntries(all);
+  store.set(KEY.all, all);
+}
+
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const e = readForm();
+  if (!hasContent(e)) return;
+  const btn = $('#save');
+  btn.disabled = true;
+  try {
+    let saved;
+    if (editId) {
+      saved = (await api(`/${KIND}/entries/${editId}`, { method: 'PATCH', body: e })).entry;
+      toast(`#${saved.no} を更新しました`);
+    } else {
+      saved = (await api(`/${KIND}/entries`, { method: 'POST', body: e })).entry;
+      toast(`#${saved.no} を保存しました`);
+    }
+    upsert(saved);
+    if (saved.airline) store.set(KEY.airlines, uniq([saved.airline, ...store.get(KEY.airlines, [])]).slice(0, 10));
+    const wasEdit = !!editId;
+    store.del(KEY.draft);
+    newForm();
+    renderLists(); renderRecent();
+    if (!wasEdit) showAfter(saved);
+  } catch (err) {
+    toast(err.message, true); // 入力は消さずに残す
+  } finally {
+    refresh();
+  }
+});
+
+$('#cancel').onclick = () => { store.del(KEY.draft); newForm(); };
+
+$('#del').onclick = async () => {
+  const e = all.find(x => x.id === editId);
+  const label = e ? `#${e.no} ${routeText(e)}` : 'この記録';
+  if (!confirm(`${label} を削除しますか?\n(Notionのゴミ箱に移ります。約30日は元に戻せます)`)) return;
+  try {
+    await api(`/${KIND}/entries/${editId}`, { method: 'DELETE' });
+    all = all.filter(x => x.id !== editId);
+    store.set(KEY.all, all);
+    toast('削除しました');
+    store.del(KEY.draft);
+    newForm();
+    renderLists(); renderRecent();
+  } catch (err) { toast(err.message, true); }
+};
+
+// ---- 乗り継ぎ・帰りの便(I-4) ----
+let lastSaved = null;
+function showAfter(e) {
+  lastSaved = e;
+  $('#afterTitle').textContent = `#${e.no} ${e.flight ? e.code + e.flight + ' ' : ''}${routeText(e)} を保存しました`;
+  $('#after').hidden = false;
+}
+function startFrom(base) {
+  $('#after').hidden = true;
+  newForm(base);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(() => inp('flight').focus({ preventScroll: true }), 300);
+}
+$('#connect').onclick = () => {
+  const p = lastSaved;
+  startFrom({ date: p.date, airline: p.airline, code: p.code, from: p.to, fare: p.fare, cabin: p.cabin || DEFAULT_CABIN });
+};
+$('#back').onclick = () => {
+  const p = lastSaved;
+  startFrom({ date: today(), airline: p.airline, code: p.code, from: p.to, to: p.from, fare: p.fare, cabin: p.cabin || DEFAULT_CABIN });
+};
+
+// ---- 読み込み ----
+async function reload() {
+  try {
+    const [list, o] = await Promise.all([fetchAll(KIND), api(`/${KIND}/options`).catch(() => ({ options: {} }))]);
+    all = sortEntries(list);
+    opts = o.options || {};
+    store.set(KEY.all, all);
+    renderLists(); renderRecent(); refresh();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function init() {
+  // 下書きを戻す
+  const dr = store.get(KEY.draft, null);
+  if (dr && dr.e) { editId = dr.id || null; fillForm(dr.e); setMode(); }
+  else newForm();
+  renderLists(); renderRecent();
+
+  if (needsSetup()) { openSettings(reload); return; }
+
+  // 参照ページから ?edit=ID で来たとき
+  const q = new URLSearchParams(location.search).get('edit');
+  if (q) {
+    history.replaceState(null, '', location.pathname);
+    const hit = all.find(x => x.id === q);
+    if (hit) startEdit(hit);
+    try { const r = await api(`/${KIND}/entries/${q}`); upsert(r.entry); startEdit(r.entry); }
+    catch (err) { toast(err.message, true); }
+  }
+  reload();
+}
+init();
+</script>
+</body>
+</html>
