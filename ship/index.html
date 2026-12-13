@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="船ログ">
+<title>船 | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .noLine{display:flex;align-items:baseline;gap:6px}
+  #noField input{max-width:100%}
+  .after{border-color:var(--accent)}
+  .after p{margin:0 0 4px}
+  .after .actions{margin-top:8px}
+</style>
+</head>
+<body class="k-ship">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>船</h1>
+  <nav><a class="on" href="./">記録</a><a href="view.html">振り返り</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="banner" id="editBanner" hidden>
+    <span class="grow" id="editLabel">記録を編集中</span>
+  </div>
+
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="row2">
+      <div class="field" data-k="date"><label for="f-date">日付</label>
+        <input id="f-date" type="date" required></div>
+      <div class="field" id="noField" data-k="no"><label for="f-no">通番</label>
+        <input id="f-no" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next">
+        <div class="hint" id="noHint"></div></div>
+    </div>
+
+    <div class="field" data-k="company"><label for="f-company">運航会社</label>
+      <input id="f-company" list="dl-company" enterkeyhint="next">
+      <div class="chips" id="companyChips"></div></div>
+
+    <div class="field" data-k="ship"><label for="f-ship">船名</label>
+      <input id="f-ship" list="dl-ship" enterkeyhint="next">
+      <div class="hint" id="shipHint"></div></div>
+
+    <div class="route">
+      <div class="field" data-k="from"><label for="f-from">発</label>
+        <input id="f-from" list="dl-port" enterkeyhint="next">
+        <div class="hint" id="fromHint"></div></div>
+      <div class="arrow">→</div>
+      <div class="field" data-k="to"><label for="f-to">着</label>
+        <input id="f-to" list="dl-port" enterkeyhint="next">
+        <div class="hint" id="toHint"></div></div>
+    </div>
+
+    <div class="row2">
+      <div class="field" data-k="cls"><label for="f-cls">等級</label>
+        <input id="f-cls" list="dl-cls" enterkeyhint="next" placeholder="2等和室"></div>
+      <div class="field" data-k="seat"><label for="f-seat">席</label>
+        <input id="f-seat" enterkeyhint="next" placeholder="A-020"></div>
+    </div>
+
+    <div class="field" data-k="note"><label for="f-note">備考</label>
+      <textarea id="f-note" maxlength="2000"></textarea></div>
+
+    <div class="hint" id="saveHint"></div>
+    <div class="actions">
+      <button class="btn grow" id="save" type="submit">保存</button>
+      <button class="btn sub" id="cancel" type="button" hidden>新規に戻る</button>
+      <button class="btn danger" id="del" type="button" hidden>削除</button>
+    </div>
+  </form>
+
+  <section class="card after" id="after" hidden>
+    <p><strong id="afterTitle"></strong></p>
+    <p class="muted">続けて入力するなら:</p>
+    <div class="actions">
+      <button class="btn sub grow" id="connect" type="button">続けて乗り継ぎ</button>
+      <button class="btn sub grow" id="back" type="button">帰りの便</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>直近の記録 <span class="muted" id="count"></span></h2>
+    <ul class="list" id="recent"></ul>
+  </section>
+
+  <datalist id="dl-company"></datalist>
+  <datalist id="dl-ship"></datalist>
+  <datalist id="dl-port"></datalist>
+  <datalist id="dl-cls"></datalist>
+</main>
+
+<script src="../common.js"></script>
+<script src="ports.js"></script>
+<script>
+'use strict';
+const KIND = 'ship';
+const KEY = {
+  all: LS.k(KIND, 'all'),           // 全件のキャッシュ(参照ページ・トップと共有)
+  draft: LS.k(KIND, 'draft'),       // 下書き { id, e }
+  companies: LS.k(KIND, 'companies'), // 最近使った運航会社
+};
+const FIELDS = ['date', 'no', 'company', 'ship', 'from', 'to', 'cls', 'seat', 'note'];
+const LABEL = { date: '日付', company: '運航会社', ship: '船名', from: '発', to: '着' };
+const REQUIRED = ['date', 'company', 'from', 'to'];
+
+let all = store.get(KEY.all, []);   // 新しい順
+let opts = {};                       // Notionのセレクト選択肢
+let editId = null;
+let auto = { company: false };       // 船名から自動で入れたか
+
+$('#ic').innerHTML = ICON.ship;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(reload);
+
+const inp = k => $('#f-' + k);
+const sortEntries = L => L.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || 0) - (a.no || 0));
+const maxNo = () => all.reduce((m, e) => Math.max(m, e.no || 0), 0);
+
+// ---- フォームの読み書き ----
+function normalize(k, v) {
+  v = (v || '').trim();
+  if (k === 'no') v = v.replace(/\D/g, '');
+  if (k === 'from' || k === 'to') v = v.replace(/\s+/g, ' '); // 「父島  二見」→「父島 二見」
+  if (k === 'seat') v = v.toUpperCase();
+  return v;
+}
+function readForm() {
+  const e = {};
+  for (const k of FIELDS) e[k] = normalize(k, inp(k).value);
+  return e;
+}
+function fillForm(e) {
+  for (const k of FIELDS) inp(k).value = e[k] == null ? '' : String(e[k]);
+  auto = { company: false };
+  refresh();
+}
+function newForm(base = {}) {
+  editId = null;
+  fillForm({ date: today(), ...base });
+  setMode();
+}
+const hasContent = e => FIELDS.some(k => k !== 'date' && k !== 'no' && e[k]);
+const missing = e => REQUIRED.filter(k => !e[k]);
+
+// ---- 表示の更新 ----
+function refresh() {
+  const e = readForm();
+  const miss = missing(e);
+  $$('.field[data-k]').forEach(f => f.classList.toggle('missing', miss.includes(f.dataset.k)));
+
+  const nh = $('#noHint');
+  if (!editId) {
+    inp('no').placeholder = `次は #${maxNo() + 1}`;
+    nh.textContent = e.no ? 'この番号で保存' : '空なら自動で振る';
+    nh.className = 'hint';
+  } else {
+    inp('no').placeholder = '';
+    const dup = e.no && all.some(x => x.id !== editId && String(x.no) === e.no);
+    nh.textContent = dup ? `#${e.no} はほかの記録でも使っています` : '';
+    nh.className = 'hint' + (dup ? ' warn' : '');
+  }
+
+  // 港:マスターにあれば都道府県、なければ新しい港として知らせる
+  for (const k of ['from', 'to']) {
+    const h = $('#' + k + 'Hint'), v = e[k];
+    if (!v) { h.textContent = ''; h.className = 'hint'; continue; }
+    const p = PORTS[v];
+    const n = all.filter(x => x.id !== editId && (x.from === v || x.to === v)).length;
+    if (p) { h.textContent = `${p.area}${n ? `・${n}回目の利用` : ''}`; h.className = 'hint'; }
+    else { h.textContent = n ? `${n + 1}回目の利用` : 'はじめての港(地図に出すには ports.js に追加)'; h.className = 'hint'; }
+  }
+
+  // 船の乗船回数
+  const sh = $('#shipHint');
+  if (e.ship) {
+    const n = all.filter(x => x.ship === e.ship && x.id !== editId).length;
+    sh.textContent = (n ? `${n + 1}回目の乗船` : 'はじめての船') + (auto.company && e.company ? '・運航会社を過去の記録から入れました' : '');
+    sh.className = 'hint' + (n ? ' ok' : '');
+  } else sh.textContent = '';
+
+  const svh = $('#saveHint');
+  if (!hasContent(e)) { svh.textContent = '日付以外を1つ以上入れると保存できます'; svh.className = 'hint'; }
+  else if (miss.length) { svh.textContent = `${miss.map(k => LABEL[k]).join('・')}が未入力です(このままでも保存できます)`; svh.className = 'hint warn'; }
+  else svh.textContent = '';
+  $('#save').disabled = !hasContent(e);
+
+  store.set(KEY.draft, { id: editId, e: readForm() });
+}
+
+function setMode() {
+  const ed = !!editId;
+  $('#editBanner').hidden = !ed;
+  $('#cancel').hidden = !ed;
+  $('#del').hidden = !ed;
+  $('#save').textContent = ed ? '更新' : '保存';
+  if (ed) {
+    const e = all.find(x => x.id === editId);
+    $('#editLabel').textContent = e && e.no ? `#${e.no} を編集中` : '記録を編集中';
+  }
+  refresh();
+}
+
+// ---- 自動入力:船名 → 運航会社 ----
+function mostCommon(list) {
+  const c = new Map();
+  list.forEach(v => v && c.set(v, (c.get(v) || 0) + 1));
+  let best = '', n = 0;
+  c.forEach((v, k) => { if (v > n) { best = k; n = v; } });
+  return best;
+}
+function autoCompany() {
+  const s = inp('ship').value.trim();
+  if (!s || (inp('company').value && !auto.company)) return;
+  const c = mostCommon(all.filter(x => x.ship === s).map(x => x.company));
+  inp('company').value = c;
+  auto.company = !!c;
+}
+
+FIELDS.forEach(k => {
+  const el = inp(k);
+  el.addEventListener('input', () => {
+    if (k === 'company') auto.company = false;
+    if (k === 'ship') autoCompany();
+    refresh();
+  });
+  el.addEventListener('change', () => {
+    const v = normalize(k, el.value);
+    if (k !== 'note' && v !== el.value.trim()) el.value = v;
+    if (k === 'ship') autoCompany();
+    refresh();
+  });
+});
+
+$('#form').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || ev.target.tagName === 'TEXTAREA' || ev.isComposing) return;
+  ev.preventDefault();
+  const els = FIELDS.map(inp);
+  const i = els.indexOf(ev.target);
+  if (i >= 0 && els[i + 1]) els[i + 1].focus();
+});
+
+// ---- 候補 ----
+function uniq(list) { return [...new Set(list.filter(Boolean))]; }
+function setList(id, values, labelOf) {
+  $('#' + id).innerHTML = values.map(v => `<option value="${esc(v)}"${labelOf && labelOf(v) ? ` label="${esc(labelOf(v))}"` : ''}></option>`).join('');
+}
+function byCount(values) {
+  const c = new Map();
+  values.forEach(v => v && c.set(v, (c.get(v) || 0) + 1));
+  return [...c.keys()].sort((a, b) => c.get(b) - c.get(a));
+}
+function renderLists() {
+  setList('dl-company', uniq([...byCount(all.map(e => e.company)), ...(opts.company || [])]));
+  setList('dl-ship', byCount(all.map(e => e.ship)), s => {
+    const c = mostCommon(all.filter(x => x.ship === s).map(x => x.company));
+    return c || '';
+  });
+  setList('dl-port', uniq([...byCount(all.flatMap(e => [e.from, e.to])), ...Object.keys(PORTS)]), p => PORTS[p] ? PORTS[p].area : '');
+  setList('dl-cls', uniq([...byCount(all.map(e => e.cls)), ...(opts.cls || [])]));
+  const recent = uniq([...all.map(e => e.company), ...store.get(KEY.companies, [])]).slice(0, 3);
+  $('#companyChips').innerHTML = recent.map(a => `<button type="button" class="chip" data-a="${esc(a)}">+ ${esc(a)}</button>`).join('');
+}
+$('#companyChips').addEventListener('click', ev => {
+  const b = ev.target.closest('.chip');
+  if (!b) return;
+  inp('company').value = b.dataset.a;
+  auto.company = false;
+  refresh();
+  inp('ship').focus();
+});
+
+// ---- 直近の記録 ----
+const routeText = e => (e.from || e.to) ? `${e.from || '?'}→${e.to || '?'}` : '';
+function renderRecent() {
+  const L = all.slice(0, 20);
+  $('#count').textContent = all.length ? `(全${all.length}件)` : '';
+  if (!L.length) { $('#recent').innerHTML = '<li class="muted">まだ記録がありません</li>'; return; }
+  $('#recent').innerHTML = L.map(e => {
+    const d = dayInfo(e.date);
+    const sub = [e.ship, e.cls, e.seat, e.note].filter(Boolean).join(' · ');
+    const miss = missing(e).map(k => LABEL[k]);
+    return `<li data-id="${esc(e.id)}">
+      <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+        <span class="d">${esc(d.y)}/${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>
+        <span class="main">${esc(routeText(e))}</span>
+        <span class="muted">${esc(e.company)}</span></div>
+      ${sub ? `<div class="l2">${esc(sub)}</div>` : ''}
+      ${miss.length ? `<div class="miss">${esc(miss.join('・'))}が未入力</div>` : ''}
+    </li>`;
+  }).join('');
+}
+$('#recent').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  if (!li) return;
+  const e = all.find(x => x.id === li.dataset.id);
+  if (e) startEdit(e);
+});
+
+function startEdit(e) {
+  editId = e.id;
+  fillForm(e);
+  setMode();
+  $('#after').hidden = true;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const firstEmpty = REQUIRED.concat(['ship']).find(k => !e[k]);
+  if (firstEmpty) setTimeout(() => inp(firstEmpty).focus({ preventScroll: true }), 300);
+}
+
+// ---- 保存・削除 ----
+function upsert(e) {
+  const i = all.findIndex(x => x.id === e.id);
+  if (i >= 0) all[i] = e; else all.push(e);
+  sortEntries(all);
+  store.set(KEY.all, all);
+}
+
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const e = readForm();
+  if (!hasContent(e)) return;
+  $('#save').disabled = true;
+  try {
+    let saved;
+    if (editId) {
+      saved = (await api(`/${KIND}/entries/${editId}`, { method: 'PATCH', body: e })).entry;
+      toast(`#${saved.no} を更新しました`);
+    } else {
+      saved = (await api(`/${KIND}/entries`, { method: 'POST', body: e })).entry;
+      toast(`#${saved.no} を保存しました`);
+    }
+    upsert(saved);
+    if (saved.company) store.set(KEY.companies, uniq([saved.company, ...store.get(KEY.companies, [])]).slice(0, 10));
+    const wasEdit = !!editId;
+    store.del(KEY.draft);
+    newForm();
+    renderLists(); renderRecent();
+    if (!wasEdit) showAfter(saved);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    refresh();
+  }
+});
+
+$('#cancel').onclick = () => { store.del(KEY.draft); newForm(); };
+
+$('#del').onclick = async () => {
+  const e = all.find(x => x.id === editId);
+  const label = e ? `#${e.no} ${routeText(e)}` : 'この記録';
+  if (!confirm(`${label} を削除しますか?\n(Notionのゴミ箱に移ります。約30日は元に戻せます)`)) return;
+  try {
+    await api(`/${KIND}/entries/${editId}`, { method: 'DELETE' });
+    all = all.filter(x => x.id !== editId);
+    store.set(KEY.all, all);
+    toast('削除しました');
+    store.del(KEY.draft);
+    newForm();
+    renderLists(); renderRecent();
+  } catch (err) { toast(err.message, true); }
+};
+
+// ---- 続けて・帰り ----
+let lastSaved = null;
+function showAfter(e) {
+  lastSaved = e;
+  $('#afterTitle').textContent = `#${e.no} ${e.ship ? e.ship + ' ' : ''}${routeText(e)} を保存しました`;
+  $('#after').hidden = false;
+}
+function startFrom(base) {
+  $('#after').hidden = true;
+  newForm(base);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(() => inp('to').focus({ preventScroll: true }), 300);
+}
+$('#connect').onclick = () => {
+  const p = lastSaved;
+  startFrom({ date: p.date, company: p.company, ship: p.ship, from: p.to, cls: p.cls });
+};
+$('#back').onclick = () => {
+  const p = lastSaved;
+  startFrom({ date: today(), company: p.company, ship: p.ship, from: p.to, to: p.from, cls: p.cls });
+};
+
+// ---- 読み込み ----
+async function reload() {
+  try {
+    const [list, o] = await Promise.all([fetchAll(KIND), api(`/${KIND}/options`).catch(() => ({ options: {} }))]);
+    all = sortEntries(list);
+    opts = o.options || {};
+    store.set(KEY.all, all);
+    renderLists(); renderRecent(); refresh();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function init() {
+  const dr = store.get(KEY.draft, null);
+  if (dr && dr.e) { editId = dr.id || null; fillForm(dr.e); setMode(); }
+  else newForm();
+  renderLists(); renderRecent();
+
+  if (needsSetup()) { openSettings(reload); return; }
+
+  const q = new URLSearchParams(location.search).get('edit');
+  if (q) {
+    history.replaceState(null, '', location.pathname);
+    const hit = all.find(x => x.id === q);
+    if (hit) startEdit(hit);
+    try { const r = await api(`/${KIND}/entries/${q}`); upsert(r.entry); startEdit(r.entry); }
+    catch (err) { toast(err.message, true); }
+  }
+  reload();
+}
+init();
+</script>
+</body>
+</html>

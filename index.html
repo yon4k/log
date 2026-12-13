@@ -48,7 +48,8 @@ $('#gear').onclick = () => openSettings(render);
 const LOGS = [
   { kind: 'flight', name: '飛行機', unit: '便', color: '#1e4f8f', cache: 'log.flight.all',
     links: [['記録', 'flight/'], ['振り返り', 'flight/view.html']] },
-  { kind: 'ship', name: '船', unit: '便', color: '#127079', cache: 'log.ship.all', soon: '準備中(第2段階)', links: [] },
+  { kind: 'ship', name: '船', unit: '便', color: '#127079', cache: 'log.ship.all',
+    links: [['記録', 'ship/'], ['振り返り', 'ship/view.html']] },
   // バスは、logのバスのページができるまで、今のバスログへ(バスログの全件キャッシュから件数を出す)
   { kind: 'bus', name: 'バス', unit: '回', color: '#14513d', cache: 'buslog.all',
     links: [['記録', '../buslog/'], ['振り返り', '../buslog/view.html']], note: 'バスログで開きます' },
