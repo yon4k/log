@@ -54,10 +54,11 @@
 
 <section>
   <h2>2. Notion の列を作る</h2>
-  <p class="note">空のDBに、日付・航空会社などの列を作ります。何度押しても、すでにある列はそのままです。バスは buslog と共有しているので、ここでは作りません。</p>
+  <p class="note">空のDBに、日付・航空会社などの列を作ります。何度押しても、すでにある列はそのままです。バスは、buslog から引き継いだDBに「通番」の列だけを足します(ほかの列は変えません)。</p>
   <div class="row">
     <button class="sub" data-setup="flight">飛行機の列を作る</button>
     <button class="sub" data-setup="ship">船の列を作る</button>
+    <button class="sub" data-setup="bus">バスに通番の列を足す</button>
   </div>
   <div class="out" id="setupOut"></div>
 </section>
@@ -69,6 +70,7 @@
   <select id="kind">
     <option value="flight">飛行機(flight_log.csv)</option>
     <option value="ship">船(ship_log.csv)</option>
+    <option value="bus">バス(bus_log.csv)</option>
   </select>
   <label for="file">CSVファイル</label>
   <input id="file" type="file" accept=".csv,text/csv">
@@ -79,6 +81,23 @@
   </div>
   <progress id="prog" hidden max="1" value="0"></progress>
   <div class="out" id="runOut"></div>
+</section>
+
+<section>
+  <h2>4. 通番がない記録に番号を振る</h2>
+  <p class="note">Notionにある記録のうち、通番が空のものに、日付の古い順(同じ日は作った順)で「今の最大値+1」から番号を振ります。バスは、buslog で入れた記録を取り込みのあとに番号づけするのに使います。</p>
+  <label for="numKind">ログの種類</label>
+  <select id="numKind">
+    <option value="bus">バス</option>
+    <option value="flight">飛行機</option>
+    <option value="ship">船</option>
+  </select>
+  <div class="row">
+    <button class="sub" id="numCheck">確認する</button>
+    <button id="numRun" disabled>番号を振る</button>
+  </div>
+  <progress id="numProg" hidden max="1" value="0"></progress>
+  <div class="out" id="numOut"></div>
 </section>
 
 </main>
@@ -136,11 +155,13 @@ document.querySelectorAll('[data-setup]').forEach(b => b.onclick = async () => {
   out.textContent = '作成中…';
   try {
     await api(`/${k}/setup`, { method: 'POST' });
-    out.innerHTML = `<span class="ok">${k === 'flight' ? '飛行機' : '船'}の列を作りました。</span>\nNotionでDBを開くと、列が増えているはずです。`;
+    out.innerHTML = `<span class="ok">${NAME[k]}の列を作りました。</span>\nNotionでDBを開くと、列が増えているはずです。`;
   } catch (e) {
     out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>';
   }
 });
+
+const NAME = { flight: '飛行機', ship: '船', bus: 'バス' };
 
 // ---- 3. 取り込み ----
 const MAP = {
@@ -148,7 +169,12 @@ const MAP = {
             '発': 'from', '着': 'to', '機材': 'type', '機体': 'reg', '運賃': 'fare', 'クラス': 'cabin', '備考': 'note' },
   ship:   { 'ID': 'no', '通番': 'no', '日付': 'date', '運航会社': 'company', '船名': 'ship', '発': 'from', '着': 'to',
             '等級': 'cls', '席': 'seat', '備考': 'note' },
+  bus:    { '通番': 'no', '日付': 'date', '事業者': 'operator', '登録番号': 'plate', '社番': 'fleet', '乗車': 'from', '降車': 'to',
+            '系統': 'route', '備考': 'note' },
 };
+// 中身で同じ記録かを見分けるための鍵(バスは buslog で入れた通番のない記録と重ならないように)
+const normDate = v => { const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec((v || '').trim()); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+const contentKey = e => [normDate(e.date), e.operator || e.airline || e.company || '', e.from || '', e.to || ''].join('|');
 const BATCH = 25;
 let pending = [];
 let previewSeq = 0; // 新しいプレビューが始まったら、古いほうの結果は捨てる
@@ -220,15 +246,28 @@ async function preview() {
     out.textContent = 'Notionの今の記録を確認中…';
     const existing = await fetchAll(kind);
     if (my !== previewSeq) return;
-    const have = new Set(existing.map(e => String(e.no)));
-    pending = recs.filter(e => okDate(e.date || '') && !(e.no && have.has(String(e.no))));
+    const have = new Set(existing.filter(e => e.no).map(e => String(e.no)));
+    const haveKey = new Set(existing.map(contentKey));
+    const dupByContent = recs.filter(e => okDate(e.date || '') && !(e.no && have.has(String(e.no))) && haveKey.has(contentKey(e)));
+    pending = recs.filter(e => okDate(e.date || '') && !(e.no && have.has(String(e.no))) && !haveKey.has(contentKey(e)));
+    // CSVの期間内なのに、Notionにだけある記録(取り込み前の確認用)
+    const dates = recs.map(e => normDate(e.date)).filter(Boolean).sort();
+    const [d0, d1] = [dates[0], dates[dates.length - 1]];
+    const csvKeys = new Set(recs.map(contentKey));
+    const onlyDb = existing.filter(e => e.date >= d0 && e.date <= d1 && !csvKeys.has(contentKey(e)));
+    const afterCsv = existing.filter(e => e.date > d1);
 
     const lines = [
       `CSVの記録:${recs.length}件`,
-      `Notionにすでにある:${recs.length - bad.length - pending.length}件(飛ばします)`,
+      `通番がNotionにすでにある:${recs.length - bad.length - pending.length - dupByContent.length}件(飛ばします)`,
       `これから取り込む:${pending.length}件`,
     ];
+    if (dupByContent.length) lines.push(`中身が同じ記録がNotionにある:${dupByContent.length}件(飛ばします)`);
+    lines.push(`CSVの期間:${d0} 〜 ${d1}`);
+    if (afterCsv.length) lines.push(`Notionにある、CSVより後の記録:${afterCsv.length}件(${afterCsv.map(e => e.date).sort()[0]} から。取り込みのあと「4.」で番号を振れます)`);
     let html = esc(lines.join('\n'));
+    if (onlyDb.length) html += '\n<span class="ng">' + esc(`CSVの期間内なのに、Notionにだけある記録が ${onlyDb.length} 件あります(取り込んでも消えません):\n` +
+      onlyDb.slice(0, 20).map(e => `  ${e.date} ${e.operator || e.airline || e.company || ''} ${e.from}→${e.to}${e.no ? ' #' + e.no : ''}`).join('\n')) + '</span>';
     if (bad.length) html += '\n<span class="ng">' + esc(`日付を読めない行が ${bad.length} 件あります(取り込みません):通番 ` + bad.map(e => e.no || '?').join(', ')) + '</span>';
     if (dup.length) html += '\n<span class="ng">' + esc('CSVの中で通番が重なっています:' + dup.join(', ')) + '</span>';
     if (unknown.length) html += '\n' + esc('使わない列:' + unknown.join(', '));
@@ -250,6 +289,43 @@ async function preview() {
 }
 $('#file').onchange = preview;
 $('#kind').onchange = preview;
+
+// ---- 4. 通番がない記録に番号を振る ----
+let numPlan = [];
+$('#numKind').onchange = () => { numPlan = []; $('#numRun').disabled = true; $('#numOut').textContent = ''; };
+$('#numCheck').onclick = async () => {
+  const kind = $('#numKind').value, out = $('#numOut');
+  out.textContent = '確認中…'; $('#numRun').disabled = true; numPlan = [];
+  try {
+    const all = await fetchAll(kind);
+    const max = all.reduce((m, e) => Math.max(m, e.no || 0), 0);
+    const todo = all.filter(e => !e.no).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.created || '').localeCompare(b.created || ''));
+    numPlan = todo.map((e, i) => ({ e, no: max + 1 + i }));
+    if (!todo.length) { out.innerHTML = '<span class="ok">通番が空の記録はありません。</span>'; return; }
+    out.textContent = `全${all.length}件のうち、通番が空の記録:${todo.length}件\n今の最大値:${max} → #${max + 1} 〜 #${max + todo.length} を振ります\n\n` +
+      numPlan.slice(0, 30).map(p => `  #${p.no}  ${p.e.date} ${p.e.operator || p.e.airline || p.e.company || ''} ${p.e.from}→${p.e.to}`).join('\n') +
+      (numPlan.length > 30 ? `\n  …ほか ${numPlan.length - 30} 件` : '');
+    $('#numRun').disabled = false;
+    $('#numRun').textContent = `${todo.length} 件に番号を振る`;
+  } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; }
+};
+$('#numRun').onclick = async () => {
+  const kind = $('#numKind').value, out = $('#numOut'), prog = $('#numProg');
+  if (!numPlan.length) return;
+  $('#numRun').disabled = true; prog.hidden = false; prog.max = numPlan.length; prog.value = 0;
+  let ok = 0; const errs = [];
+  for (const p of numPlan) {
+    try {
+      const body = { ...p.e, no: p.no };
+      delete body.id; delete body.created;
+      await api(`/${kind}/entries/${p.e.id}`, { method: 'PATCH', body });
+      ok++;
+    } catch (e) { errs.push(`${p.e.date} ${p.e.from}→${p.e.to}:${e.message}`); }
+    prog.value = ok + errs.length;
+  }
+  out.innerHTML = `<span class="ok">${ok} 件に番号を振りました。</span>` + (errs.length ? '\n<span class="ng">' + esc(errs.join('\n')) + '</span>' : '');
+  numPlan = [];
+};
 
 $('#run').onclick = async () => {
   const kind = $('#kind').value;

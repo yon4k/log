@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="バスログ">
+<title>バス | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .noLine{display:flex;align-items:baseline;gap:6px}
+  #noField input{max-width:100%}
+</style>
+</head>
+<body class="k-bus">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>バス</h1>
+  <nav><a class="on" href="./">記録</a><a href="view.html">振り返り</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="banner" id="editBanner" hidden>
+    <span class="grow" id="editLabel">記録を編集中</span>
+  </div>
+
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="row2">
+      <div class="field" data-k="date"><label for="f-date">日付</label>
+        <input id="f-date" type="date" required></div>
+      <div class="field" id="noField" data-k="no"><label for="f-no">通番</label>
+        <input id="f-no" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next">
+        <div class="hint" id="noHint"></div></div>
+    </div>
+
+    <div class="field" data-k="operator"><label for="f-operator">事業者</label>
+      <input id="f-operator" list="dl-operator" enterkeyhint="next" placeholder="例:広島バス">
+      <div class="chips" id="operatorChips"></div></div>
+
+    <div class="row2">
+      <div class="field" data-k="plate"><label for="f-plate">登録番号</label>
+        <input id="f-plate" enterkeyhint="next" placeholder="広島200か1962">
+        <div class="hint" id="plateHint"></div></div>
+      <div class="field" data-k="fleet"><label for="f-fleet">社番</label>
+        <input id="f-fleet" enterkeyhint="next" placeholder="748"></div>
+    </div>
+
+    <div class="route">
+      <div class="field" data-k="from"><label for="f-from">乗車</label>
+        <input id="f-from" list="dl-stop" enterkeyhint="next" placeholder="小河原車庫"></div>
+      <div class="arrow">→</div>
+      <div class="field" data-k="to"><label for="f-to">降車</label>
+        <input id="f-to" list="dl-stop" enterkeyhint="next" placeholder="広島バスセンター"></div>
+    </div>
+
+    <div class="field" data-k="route"><label for="f-route">系統</label>
+      <input id="f-route" list="dl-route" enterkeyhint="next" placeholder="29"></div>
+
+    <div class="field" data-k="note"><label for="f-note">備考</label>
+      <textarea id="f-note" maxlength="2000" placeholder="ぬくしなバイパス経由"></textarea></div>
+
+    <div class="hint" id="saveHint"></div>
+    <div class="actions">
+      <button class="btn grow" id="save" type="submit">保存</button>
+      <button class="btn sub" id="cancel" type="button" hidden>新規に戻る</button>
+      <button class="btn danger" id="del" type="button" hidden>削除</button>
+    </div>
+  </form>
+
+  <section class="card">
+    <h2>直近の記録 <span class="muted" id="count"></span></h2>
+    <ul class="list" id="recent"></ul>
+  </section>
+
+  <datalist id="dl-operator"></datalist>
+  <datalist id="dl-stop"></datalist>
+  <datalist id="dl-route"></datalist>
+</main>
+
+<script src="../common.js"></script>
+<script>
+'use strict';
+const KIND = 'bus';
+const KEY = {
+  all: LS.k(KIND, 'all'),             // 全件のキャッシュ(参照ページが保存。候補・回数・トップの件数に使う)
+  recent: LS.k(KIND, 'recent'),       // 直近20件のキャッシュ
+  draft: LS.k(KIND, 'draft'),         // 下書き { id, e }
+  operators: LS.k(KIND, 'operators'), // 最近使った事業者
+};
+const FIELDS = ['date', 'no', 'operator', 'plate', 'fleet', 'from', 'to', 'route', 'note'];
+const LABEL = { date: '日付', operator: '事業者', plate: '登録番号', fleet: '社番', from: '乗車', to: '降車' };
+
+let recent = store.get(KEY.recent, []); // 新しい順(日付 → 通番)
+let opts = {};
+let editId = null;
+
+$('#ic').innerHTML = ICON.bus;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(reload);
+
+const inp = k => $('#f-' + k);
+const allCache = () => store.get(KEY.all, []);
+const sortEntries = L => L.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || 0) - (a.no || 0));
+const maxNo = () => [...recent, ...allCache()].reduce((m, e) => Math.max(m, e.no || 0), 0);
+
+// ---- フォームの読み書き ----
+function normalize(k, v) {
+  v = (v || '').trim();
+  if (k === 'no') v = v.replace(/\D/g, '');
+  return v;
+}
+function readForm() {
+  const e = {};
+  for (const k of FIELDS) e[k] = normalize(k, inp(k).value);
+  return e;
+}
+function fillForm(e) {
+  for (const k of FIELDS) inp(k).value = e[k] == null ? '' : String(e[k]);
+  refresh();
+}
+function newForm(base = {}) {
+  editId = null;
+  fillForm({ date: today(), ...base });
+  setMode();
+}
+const hasContent = e => FIELDS.some(k => k !== 'date' && k !== 'no' && e[k]);
+// 未入力:日付・事業者・(登録番号か社番のどちらか)・乗車・降車(buslog と同じ)
+function missing(e) {
+  const m = [];
+  if (!e.date) m.push('date');
+  if (!e.operator) m.push('operator');
+  if (!e.plate && !e.fleet) m.push('plate', 'fleet');
+  if (!e.from) m.push('from');
+  if (!e.to) m.push('to');
+  return m;
+}
+const missNames = e => [...new Set(missing(e).map(k => (k === 'plate' || k === 'fleet') ? '登録番号か社番' : LABEL[k]))];
+
+// ---- 表示の更新 ----
+function refresh() {
+  const e = readForm();
+  const miss = missing(e);
+  $$('.field[data-k]').forEach(f => f.classList.toggle('missing', miss.includes(f.dataset.k)));
+
+  const nh = $('#noHint');
+  if (!editId) {
+    inp('no').placeholder = `次は #${maxNo() + 1}`;
+    nh.textContent = e.no ? 'この番号で保存' : '空なら自動で振る';
+    nh.className = 'hint';
+  } else {
+    inp('no').placeholder = '';
+    const pool = [...recent, ...allCache()];
+    const dup = e.no && pool.some(x => x.id !== editId && String(x.no) === e.no);
+    nh.textContent = dup ? `#${e.no} はほかの記録でも使っています` : '';
+    nh.className = 'hint' + (dup ? ' warn' : '');
+  }
+
+  // 同じ車両に乗った回数(参照ページで全件を読み込んでいれば出る)
+  const ph = $('#plateHint');
+  const pool = allCache().length ? allCache() : recent;
+  if (e.plate || e.fleet) {
+    const same = x => x.id !== editId && (e.plate ? x.plate === e.plate : (x.operator === e.operator && x.fleet === e.fleet));
+    const n = pool.filter(same).length;
+    ph.textContent = n ? `この車両は${n + 1}回目` : '';
+    ph.className = 'hint ok';
+  } else ph.textContent = '';
+
+  const sh = $('#saveHint');
+  const names = missNames(e);
+  if (!hasContent(e)) { sh.textContent = '日付以外を1つ以上入れると保存できます'; sh.className = 'hint'; }
+  else if (names.length) { sh.textContent = `${names.join('・')}が未入力です(このままでも保存できます)`; sh.className = 'hint warn'; }
+  else sh.textContent = '';
+  $('#save').disabled = !hasContent(e);
+
+  store.set(KEY.draft, { id: editId, e: readForm() });
+}
+
+function setMode() {
+  const ed = !!editId;
+  $('#editBanner').hidden = !ed;
+  $('#cancel').hidden = !ed;
+  $('#del').hidden = !ed;
+  $('#save').textContent = ed ? '更新' : '保存';
+  if (ed) {
+    const e = [...recent, ...allCache()].find(x => x.id === editId);
+    $('#editLabel').textContent = e && e.no ? `#${e.no} を編集中` : '記録を編集中';
+  }
+  renderRecent();
+  refresh();
+}
+
+FIELDS.forEach(k => {
+  const el = inp(k);
+  el.addEventListener('input', refresh);
+  el.addEventListener('change', () => {
+    const v = normalize(k, el.value);
+    if (k !== 'note' && v !== el.value.trim()) el.value = v;
+    refresh();
+  });
+});
+
+$('#form').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || ev.target.tagName === 'TEXTAREA' || ev.isComposing) return;
+  ev.preventDefault();
+  const els = FIELDS.map(inp);
+  const i = els.indexOf(ev.target);
+  if (i >= 0 && els[i + 1]) els[i + 1].focus();
+});
+
+// ---- 候補 ----
+function uniq(list) { return [...new Set(list.filter(Boolean))]; }
+function byCount(values) {
+  const c = new Map();
+  values.forEach(v => v && c.set(v, (c.get(v) || 0) + 1));
+  return [...c.keys()].sort((a, b) => c.get(b) - c.get(a));
+}
+function setList(id, values) {
+  $('#' + id).innerHTML = values.map(v => `<option value="${esc(v)}"></option>`).join('');
+}
+function renderLists() {
+  const pool = [...recent, ...allCache()];
+  setList('dl-operator', uniq([...byCount(pool.map(e => e.operator)), ...(opts.operator || [])]));
+  setList('dl-stop', byCount(pool.flatMap(e => [e.from, e.to])));
+  setList('dl-route', byCount(pool.map(e => e.route)));
+  // 直前に使った事業者3件(記録の新しい順 → なければ端末の履歴)
+  const chips = uniq([...recent.map(e => e.operator), ...store.get(KEY.operators, [])]).slice(0, 3);
+  $('#operatorChips').innerHTML = chips.map(a => `<button type="button" class="chip" data-a="${esc(a)}">+ ${esc(a)}</button>`).join('');
+}
+$('#operatorChips').addEventListener('click', ev => {
+  const b = ev.target.closest('.chip');
+  if (!b) return;
+  inp('operator').value = b.dataset.a;
+  refresh();
+  inp('plate').focus();
+});
+
+// ---- 直近の記録 ----
+function renderRecent() {
+  $('#count').textContent = allCache().length ? `(全${allCache().length}件)` : '';
+  if (!recent.length) { $('#recent').innerHTML = '<li class="muted">まだ記録がありません</li>'; return; }
+  $('#recent').innerHTML = recent.map(e => {
+    const d = dayInfo(e.date);
+    const stops = `${e.from || '?'} → ${e.to || '?'}`;
+    const ids = [e.plate, e.fleet && `#${e.fleet}`].filter(Boolean).join(' ');
+    const sub = [e.route ? `系統 ${e.route}` : '', ids, e.note].filter(Boolean).join(' · ');
+    const miss = missNames(e);
+    return `<li data-id="${esc(e.id)}"${e.id === editId ? ' style="background:var(--accent-soft)"' : ''}>
+      <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+        <span class="d">${esc(d.y)}/${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>
+        <span class="main">${esc(stops)}</span>
+        <span class="muted">${esc(e.operator)}</span></div>
+      ${sub ? `<div class="l2">${esc(sub)}</div>` : ''}
+      ${miss.length ? `<div class="miss">${esc(miss.join('・'))}が未入力</div>` : ''}
+    </li>`;
+  }).join('');
+}
+$('#recent').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  if (!li) return;
+  const e = recent.find(x => x.id === li.dataset.id);
+  if (e) startEdit(e);
+});
+
+function startEdit(e) {
+  editId = e.id;
+  fillForm(e);
+  setMode();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // 降車が空なら降車欄へ(buslog と同じ)
+  const next = !e.to ? 'to' : !e.from ? 'from' : null;
+  if (next) setTimeout(() => inp(next).focus({ preventScroll: true }), 300);
+}
+
+// ---- 保存・削除 ----
+function upsertIn(list, e) {
+  const i = list.findIndex(x => x.id === e.id);
+  if (i >= 0) list[i] = e; else list.push(e);
+  return sortEntries(list);
+}
+function remember(e) {
+  recent = upsertIn(recent, e).slice(0, 20);
+  store.set(KEY.recent, recent);
+  const all = allCache();
+  if (all.length) store.set(KEY.all, upsertIn(all, e));
+}
+
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const e = readForm();
+  if (!hasContent(e)) return;
+  $('#save').disabled = true;
+  try {
+    let saved;
+    if (editId) {
+      saved = (await api(`/${KIND}/entries/${editId}`, { method: 'PATCH', body: e })).entry;
+      toast(`#${saved.no} を更新しました`);
+    } else {
+      saved = (await api(`/${KIND}/entries`, { method: 'POST', body: e })).entry;
+      toast(`#${saved.no} を保存しました` + (missing(saved).length ? '(未入力あり)' : ''));
+    }
+    remember(saved);
+    if (saved.operator) store.set(KEY.operators, uniq([saved.operator, ...store.get(KEY.operators, [])]).slice(0, 10));
+    store.del(KEY.draft);
+    newForm();
+    renderLists();
+  } catch (err) {
+    toast('保存できませんでした: ' + err.message, true); // 入力は消さずに残す
+  } finally {
+    refresh();
+  }
+});
+
+$('#cancel').onclick = () => { store.del(KEY.draft); newForm(); };
+
+$('#del').onclick = async () => {
+  const e = recent.find(x => x.id === editId) || allCache().find(x => x.id === editId);
+  const label = e ? `#${e.no} ${e.from}→${e.to}` : 'この記録';
+  if (!confirm(`${label} を削除しますか?\n(Notionのゴミ箱に移ります。約30日は元に戻せます)`)) return;
+  try {
+    await api(`/${KIND}/entries/${editId}`, { method: 'DELETE' });
+    recent = recent.filter(x => x.id !== editId);
+    store.set(KEY.recent, recent);
+    const all = allCache();
+    if (all.length) store.set(KEY.all, all.filter(x => x.id !== editId));
+    toast('削除しました');
+    store.del(KEY.draft);
+    newForm();
+    renderLists();
+  } catch (err) { toast('削除できませんでした: ' + err.message, true); }
+};
+
+// ---- 読み込み(直近20件) ----
+async function reload() {
+  try {
+    const [r, o] = await Promise.all([api(`/${KIND}/entries?limit=20`), api(`/${KIND}/options`).catch(() => ({ options: {} }))]);
+    recent = sortEntries(r.entries);
+    opts = o.options || {};
+    store.set(KEY.recent, recent);
+    renderLists(); renderRecent(); refresh();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function init() {
+  const dr = store.get(KEY.draft, null);
+  if (dr && dr.e && hasContent(dr.e)) { editId = dr.id || null; fillForm(dr.e); setMode(); }
+  else newForm();
+  renderLists(); renderRecent();
+
+  if (needsSetup()) { openSettings(reload); return; }
+
+  // 参照ページから ?edit=ID で来たとき
+  const q = new URLSearchParams(location.search).get('edit');
+  if (q) {
+    history.replaceState(null, '', location.pathname);
+    const hit = [...recent, ...allCache()].find(x => x.id === q);
+    if (hit) startEdit(hit);
+    else {
+      try { const r = await api(`/${KIND}/entries/${q}`); remember(r.entry); startEdit(r.entry); }
+      catch (err) { toast('記録を開けませんでした: ' + err.message, true); }
+    }
+  }
+  reload();
+}
+init();
+</script>
+</body>
+</html>

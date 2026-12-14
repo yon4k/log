@@ -64,13 +64,14 @@ const KINDS = {
       return head + name + route;
     },
   },
-  // バスは buslog と同じDB・同じ列を使う(バスログ技術仕様書 4章)。
-  // 列を勝手に変えないよう、setup は置かない。
+  // バスは buslog から引き継いだDBを使う(バスログ技術仕様書 4章の列 + 通番)。
+  // setup は足りない列(通番)を足すだけで、既存の列は変えない。
   bus: {
     env: 'BUS_DB_ID',
-    setup: false,
-    numbered: false,
+    setup: true,
+    numbered: true,
     fields: [
+      { k: 'no',       col: '通番',     t: 'number' },
       { k: 'date',     col: '日付',     t: 'date' },
       { k: 'operator', col: '事業者',   t: 'select', max: 100 },
       { k: 'plate',    col: '登録番号', t: 'text',   max: 200 },
@@ -81,9 +82,10 @@ const KINDS = {
       { k: 'note',     col: '備考',     t: 'text',   max: 2000 },
     ],
     title: e => {
+      const head = e.no ? `#${e.no} ` : '';
       const r = e.route ? `[${e.route}] ` : '';
-      if (e.from || e.to) return `${r}${e.from} → ${e.to}`;
-      return e.operator || 'バスログ';
+      if (e.from || e.to) return `${head}${r}${e.from} → ${e.to}`;
+      return head + (e.operator || 'バス');
     },
   },
 };
@@ -158,7 +160,7 @@ async function route(req, env, json) {
   }
   if (res === 'options' && m === 'GET' && !id) return json(await options(ctx));
   if (res === 'setup' && m === 'POST' && !id) {
-    if (!K.setup) throw new HttpError(403, 'このログの列は作成できません(buslog と共有しているため)');
+    if (!K.setup) throw new HttpError(403, 'このログの列は作成できません');
     await setup(ctx);
     return json({ ok: true });
   }

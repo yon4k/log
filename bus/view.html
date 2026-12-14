@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="バスログ">
+<title>バスの振り返り | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+  .stat b{display:block;font-size:20px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12px;color:var(--sub)}
+  .stat.wide{grid-column:span 3}
+  .stat.wide b{display:inline;margin-right:8px}
+  .filters{display:grid;grid-template-columns:1fr 8.5em;gap:8px;margin-bottom:10px}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin:0 -2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+  .tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .status{font-size:13px;color:var(--sub);min-height:1.4em;margin-bottom:6px}
+  .ghead{font-size:13px;font-weight:700;color:var(--accent);margin:14px 0 2px;padding-bottom:2px;border-bottom:1px solid var(--line)}
+  .ghead:first-child{margin-top:0}
+  .yhead{font-size:17px;font-weight:700;margin:18px 0 4px}
+  .yhead:first-child{margin-top:0}
+  details.grp{border-top:1px solid var(--line)}
+  details.grp:first-of-type{border-top:none}
+  details.grp>summary{list-style:none;cursor:pointer;padding:9px 2px;display:flex;align-items:baseline;gap:8px}
+  details.grp>summary::-webkit-details-marker{display:none}
+  details.grp>summary::before{content:"›";color:var(--sub);display:inline-block;width:.8em;transition:transform .15s}
+  details.grp[open]>summary::before{transform:rotate(90deg)}
+  details.grp .name{font-weight:700;flex:1;min-width:0}
+  details.grp .name small{font-weight:400;color:var(--sub);margin-left:6px}
+  details.grp .cnt{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700;white-space:nowrap}
+  .body{padding:0 2px 10px 1.3em}
+  .kv{font-size:13px;margin:2px 0 6px}
+  .kv .k{color:var(--sub);margin-right:6px}
+  .tagline{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px}
+  .tag{font-size:12px;background:var(--accent-soft);color:var(--ink);border-radius:999px;padding:1px 8px}
+  .tag b{color:var(--accent);font-weight:700;margin-left:3px}
+  .new{font-size:11px;color:#fff;background:var(--accent);border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
+  .bar{height:6px;background:var(--accent-soft);border-radius:3px;overflow:hidden;margin-top:2px}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .ycard .row{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:2px 0 6px}
+  .ycard .row b{font-size:16px}
+  .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+  @media (min-width:600px){ .stats{grid-template-columns:repeat(6,1fr)} .stat.wide{grid-column:span 6} }
+</style>
+</head>
+<body class="k-bus">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>バス</h1>
+  <nav><a href="./">記録</a><a class="on" href="view.html">振り返り</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="filters">
+    <input id="q" type="search" placeholder="絞り込み(例:茶51 東大正門前)" enterkeyhint="search">
+    <select id="year" aria-label="年"></select>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="status" id="status"></div>
+  <section class="card" id="panel"></section>
+</main>
+
+<script src="../common.js"></script>
+<script>
+'use strict';
+const KIND = 'bus';
+const KEY = { all: LS.k(KIND, 'all'), tab: LS.k(KIND, 'viewTab') };
+const TABS = [
+  ['list', '一覧'], ['year', '年ごと'], ['operator', '事業者'], ['stop', '停留所'], ['route', '系統'],
+  ['section', '区間'], ['vehicle', '車両'], ['area', 'ナンバー'],
+];
+
+let all = store.get(KEY.all, []);
+let tab = store.get(KEY.tab, 'list');
+if (!TABS.some(t => t[0] === tab)) tab = 'list';
+const openKeys = new Set();
+let first = {};
+
+$('#ic').innerHTML = ICON.bus;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(load);
+
+// ---- 小物 ----
+const nf = n => Math.round(n).toLocaleString('ja-JP');
+const asc = (a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || 0) - (b.no || 0);
+const desc = (a, b) => asc(b, a);
+const sectionKey = e => (e.from && e.to) ? [e.from, e.to].sort().join('⇔') : '';
+// 系統は事業者ごとに別物(「2」系統はあちこちにある)
+const routeKey = e => e.route ? `${e.route}|${e.operator || ''}` : '';
+const routeLabel = k => { const [r, o] = k.split('|'); return [r, o]; };
+// 車両:登録番号があればそれ、なければ「事業者 #社番」
+const vehicleKey = e => e.plate || (e.fleet ? `${e.operator} #${e.fleet}` : '');
+// ナンバーの地域(例:品川200か1234 → 品川)
+const plateArea = p => { const m = /^(.+?)\d{1,3}[あ-ん]\d{1,4}$/.exec(p || ''); return m ? m[1] : ''; };
+
+function countBy(list, f) {
+  const m = new Map();
+  for (const e of list) for (const k of [].concat(f(e))) if (k) m.set(k, (m.get(k) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+}
+function groupBy(list, f) {
+  const m = new Map();
+  for (const e of list) for (const k of [].concat(f(e))) { if (!k) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(e); }
+  return m;
+}
+const tags = pairs => `<div class="tagline">${pairs.map(([k, n]) => `<span class="tag">${esc(k)}<b>${n}</b></span>`).join('')}</div>`;
+
+function computeFirsts() {
+  first = { operator: {}, stop: {}, area: {}, vehicle: {} };
+  for (const e of [...all].sort(asc)) {
+    if (e.operator && !first.operator[e.operator]) first.operator[e.operator] = e;
+    for (const s of [e.from, e.to]) if (s && !first.stop[s]) first.stop[s] = e;
+    const a = plateArea(e.plate); if (a && !first.area[a]) first.area[a] = e;
+    const v = vehicleKey(e); if (v && !first.vehicle[v]) first.vehicle[v] = e;
+  }
+}
+
+// ---- 絞り込み ----
+function searchText(e) {
+  return [e.no ? '#' + e.no : '', e.date, e.operator, e.plate, e.fleet, e.from, e.to, e.route, e.note].join(' ').toLowerCase();
+}
+function filtered() {
+  const y = $('#year').value;
+  const words = $('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return all.filter(e => (!y || (e.date || '').startsWith(y)) && words.every(w => searchText(e).includes(w)));
+}
+
+// ---- 記録1件 ----
+function rideHTML(e, opt = {}) {
+  const d = dayInfo(e.date);
+  const stops = `${e.from || '?'} → ${e.to || '?'}`;
+  const ids = [e.plate, e.fleet && `#${e.fleet}`].filter(Boolean).join(' ');
+  const sub = [e.route ? `系統 ${e.route}` : '', ids, e.note].filter(Boolean).join(' · ');
+  return `<li data-id="${esc(e.id)}">
+    <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+      <span class="d">${opt.noYear ? '' : esc(d.y) + '/'}${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>
+      <span class="main">${esc(stops)}</span>
+      <span class="muted">${esc(e.operator)}</span></div>
+    ${sub ? `<div class="l2">${esc(sub)}</div>` : ''}
+  </li>`;
+}
+const listHTML = (L, opt) => `<ul class="list">${L.map(e => rideHTML(e, opt)).join('')}</ul>`;
+
+const bodies = new Map();
+function grpLazy(key, nameHTML, cnt, bodyFn) {
+  const k = tab + ':' + key;
+  bodies.set(k, bodyFn);
+  return `<details class="grp" data-key="${esc(k)}"${openKeys.has(k) ? ' open' : ''}>
+    <summary><span class="name">${nameHTML}</span><span class="cnt">${cnt}</span></summary>
+    <div class="body">${openKeys.has(k) ? bodyFn() : ''}</div></details>`;
+}
+
+// ---- 集計 ----
+function renderStats(L) {
+  const stops = new Set(L.flatMap(e => [e.from, e.to]).filter(Boolean));
+  const areas = new Set(L.map(e => plateArea(e.plate)).filter(Boolean));
+  const days = new Set(L.map(e => e.date).filter(Boolean));
+  $('#stats').innerHTML = [
+    [L.length, '乗車'], [new Set(L.map(e => e.operator).filter(Boolean)).size, '事業者'], [stops.size, '停留所'],
+    [new Set(L.map(routeKey).filter(Boolean)).size, '系統'], [new Set(L.map(vehicleKey).filter(Boolean)).size, '車両'],
+    [areas.size, 'ナンバー地域'],
+  ].map(([n, l]) => `<div class="stat"><b>${nf(n)}</b><span>${l}</span></div>`).join('') +
+  `<div class="stat wide"><b>${nf(days.size)} 日</b><span>バスに乗った日数・1日あたり ${days.size ? (L.length / days.size).toFixed(1) : 0} 回</span></div>`;
+}
+
+// ---- タブ ----
+const R = {};
+
+R.list = L => {
+  if (!L.length) return '<p class="empty">記録がありません</p>';
+  let html = '', y = '', m = '', buf = [];
+  const S = [...L].sort(desc);
+  const flush = () => { if (buf.length) { html += listHTML(buf, { noYear: true }); buf = []; } };
+  for (const e of S) {
+    const ey = (e.date || '').slice(0, 4) || '日付なし', em = (e.date || '').slice(5, 7);
+    if (ey !== y) { flush(); y = ey; m = ''; html += `<div class="yhead">${esc(ey)}年 <span class="muted">${S.filter(x => (x.date || '').startsWith(ey)).length}回</span></div>`; }
+    if (em !== m) { flush(); m = em; html += `<div class="ghead">${+em}月 <span class="muted" style="font-weight:400">${S.filter(x => (x.date || '').startsWith(`${ey}-${em}`)).length}回</span></div>`; }
+    buf.push(e);
+  }
+  flush();
+  return html;
+};
+
+R.year = L => {
+  const G = groupBy(L, e => (e.date || '').slice(0, 4));
+  const years = [...G.keys()].sort().reverse();
+  if (!years.length) return '<p class="empty">記録がありません</p>';
+  const maxN = Math.max(...years.map(y => G.get(y).length));
+  return years.map(y => {
+    const Y = G.get(y);
+    const newOf = kind => Object.entries(first[kind]).filter(([, e]) => Y.includes(e)).map(([k]) => k);
+    const no = newOf('operator'), na = newOf('area'), ns = newOf('stop');
+    const name = `${esc(y)}年<div class="bar"><i style="width:${(Y.length / maxN * 100).toFixed(1)}%"></i></div>`;
+    return grpLazy(y, name, `${Y.length}回`, () =>
+      `<div class="ycard"><div class="row"><span><b>${new Set(Y.map(e => e.date)).size}</b> 日</span>` +
+      `<span><b>${new Set(Y.map(e => e.operator).filter(Boolean)).size}</b> 社</span>` +
+      `<span><b>${new Set(Y.flatMap(e => [e.from, e.to]).filter(Boolean)).size}</b> 停留所</span>` +
+      `<span><b>${ns.length}</b> 初めての停留所</span></div>` +
+      (no.length ? `<div class="kv"><span class="k">初めての事業者</span>${esc(no.join('、'))}</div>` : '') +
+      (na.length ? `<div class="kv"><span class="k">初めてのナンバー</span>${esc(na.join('、'))}</div>` : '') +
+      `<div class="kv"><span class="k">事業者</span></div>${tags(countBy(Y, e => e.operator).slice(0, 15))}</div>` +
+      listHTML([...Y].sort(desc)));
+  }).join('');
+};
+
+R.operator = L => {
+  const C = countBy(L, e => e.operator);
+  if (!C.length) return '<p class="empty">記録がありません</p>';
+  const G = groupBy(L, e => e.operator);
+  return C.map(([o, n]) => {
+    const X = G.get(o);
+    return grpLazy(o, esc(o), `${n}回`, () =>
+      (X.some(e => e.route) ? `<div class="kv"><span class="k">系統</span></div>${tags(countBy(X, e => e.route).slice(0, 20))}` : '') +
+      `<div class="kv"><span class="k">よく使う停留所</span></div>${tags(countBy(X, e => [e.from, e.to]).slice(0, 12))}` +
+      `<div class="kv"><span class="k">車両</span>${new Set(X.map(vehicleKey).filter(Boolean)).size}台` +
+      `<span class="k" style="margin-left:10px">初乗車</span>${esc(first.operator[o] ? first.operator[o].date : '')}</div>` +
+      listHTML([...X].sort(desc)));
+  }).join('');
+};
+
+R.stop = L => {
+  const C = countBy(L, e => [e.from, e.to]);
+  if (!C.length) return '<p class="empty">記録がありません</p>';
+  const G = groupBy(L, e => [...new Set([e.from, e.to])]);
+  const head = `<p class="muted" style="margin:0 0 6px">停留所 ${C.length} か所(名前が同じものは同じ停留所として数えています)</p>`;
+  return head + C.map(([s, n]) => {
+    const X = G.get(s);
+    const ops = [...new Set(X.map(e => e.operator).filter(Boolean))];
+    return grpLazy(s, `${esc(s)}<small>${esc(ops.slice(0, 2).join('・'))}${ops.length > 2 ? ' ほか' : ''}</small>`, `${n}回`, () =>
+      `<div class="kv"><span class="k">乗車</span>${X.filter(e => e.from === s).length}回 <span class="k" style="margin-left:10px">降車</span>${X.filter(e => e.to === s).length}回` +
+      `<span class="k" style="margin-left:10px">初めて</span>${esc(first.stop[s] ? first.stop[s].date : '')}</div>` +
+      `<div class="kv"><span class="k">つながっている停留所</span></div>${tags(countBy(X, e => e.from === s ? e.to : e.from).slice(0, 15))}` +
+      listHTML([...X].sort(desc)));
+  }).join('');
+};
+
+R.route = L => {
+  const C = countBy(L, routeKey);
+  const none = L.filter(e => !e.route).length;
+  const G = groupBy(L, routeKey);
+  const head = `<p class="muted" style="margin:0 0 6px">系統が入っている記録 ${L.length - none} 回(系統は事業者ごとに分けています)</p>`;
+  if (!C.length) return head;
+  return head + C.map(([k, n]) => {
+    const [r, o] = routeLabel(k);
+    const X = G.get(k);
+    return grpLazy(k, `${esc(r)}<small>${esc(o)}</small>`, `${n}回`, () =>
+      `<div class="kv"><span class="k">区間</span></div>${tags(countBy(X, sectionKey))}` + listHTML([...X].sort(desc)));
+  }).join('');
+};
+
+R.section = L => {
+  const C = countBy(L, sectionKey);
+  if (!C.length) return '<p class="empty">記録がありません</p>';
+  const G = groupBy(L, sectionKey);
+  return C.map(([k, n]) => {
+    const X = G.get(k);
+    const [a, b] = k.split('⇔');
+    const ops = [...new Set(X.map(e => e.operator).filter(Boolean))];
+    return grpLazy(k, `${esc(a)} ⇔ ${esc(b)}<small>${esc(ops.join('・'))}</small>`, `${n}回`, () =>
+      `<div class="kv"><span class="k">${esc(a)}→${esc(b)}</span>${X.filter(e => e.from === a).length}回 <span class="k" style="margin-left:10px">${esc(b)}→${esc(a)}</span>${X.filter(e => e.from === b).length}回</div>` +
+      listHTML([...X].sort(desc)));
+  }).join('');
+};
+
+R.vehicle = L => {
+  const all2 = countBy(L, vehicleKey);
+  const C = all2.filter(([, n]) => n >= 2);
+  const G = groupBy(L, vehicleKey);
+  const head = `<p class="muted" style="margin:0 0 6px">乗った車両 ${all2.length} 台のうち、2回以上乗ったのは ${C.length} 台(登録番号、なければ事業者と社番で区別)</p>`;
+  if (!C.length) return head;
+  return head + C.map(([v, n]) => {
+    const X = G.get(v);
+    const fleet = X.find(e => e.fleet);
+    return grpLazy(v, `${esc(v)}<small>${esc(X[0].operator)}${fleet && X[0].plate ? ' #' + esc(fleet.fleet) : ''}</small>`, `${n}回`, () => listHTML([...X].sort(desc)));
+  }).join('');
+};
+
+R.area = L => {
+  const C = countBy(L, e => plateArea(e.plate));
+  const none = L.filter(e => !plateArea(e.plate)).length;
+  const G = groupBy(L, e => plateArea(e.plate));
+  const head = `<p class="muted" style="margin:0 0 6px">登録番号の地域名 ${C.length} 種類(登録番号のない ${none} 回は数えていません)</p>`;
+  if (!C.length) return head;
+  return head + C.map(([a, n]) => {
+    const X = G.get(a);
+    return grpLazy(a, esc(a), `${n}回`, () =>
+      `<div class="kv"><span class="k">事業者</span></div>${tags(countBy(X, e => e.operator))}` +
+      `<div class="kv"><span class="k">初めて</span>${esc(first.area[a] ? first.area[a].date : '')}</div>` +
+      listHTML([...X].sort(desc)));
+  }).join('');
+};
+
+// ---- 描画 ----
+function renderTabs() {
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
+}
+$('#tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-tab]');
+  if (!b) return;
+  tab = b.dataset.tab;
+  store.set(KEY.tab, tab);
+  renderTabs(); render();
+});
+
+function render() {
+  const L = filtered();
+  renderStats(L);
+  bodies.clear();
+  $('#panel').innerHTML = R[tab](L);
+}
+
+$('#panel').addEventListener('toggle', ev => {
+  const d = ev.target;
+  if (!d.matches || !d.matches('details.grp')) return;
+  const k = d.dataset.key;
+  if (d.open) {
+    openKeys.add(k);
+    const body = $('.body', d);
+    if (!body.innerHTML && bodies.has(k)) body.innerHTML = bodies.get(k)();
+  } else openKeys.delete(k);
+}, true);
+
+$('#panel').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  if (li) location.href = 'index.html?edit=' + encodeURIComponent(li.dataset.id);
+});
+
+let qTimer;
+$('#q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(render, 250); });
+$('#year').addEventListener('change', render);
+
+function renderYears() {
+  const cur = $('#year').value;
+  const ys = [...new Set(all.map(e => (e.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  $('#year').innerHTML = '<option value="">すべての年</option>' + ys.map(y => `<option value="${y}">${y}年</option>`).join('');
+  if (ys.includes(cur)) $('#year').value = cur;
+}
+
+function setAll(list) {
+  all = list.sort(desc);
+  computeFirsts();
+  renderYears();
+  render();
+}
+
+async function load() {
+  const st = $('#status');
+  st.textContent = '最新の記録を読み込み中…';
+  try {
+    const list = await fetchAll(KIND, n => { st.textContent = `最新の記録を読み込み中…(${n}件)`; });
+    store.set(KEY.all, list);
+    setAll(list);
+    st.textContent = '';
+  } catch (e) {
+    st.textContent = all.length ? '保存してある記録を表示しています(最新を読み込めませんでした)' : '';
+    toast(e.message, true);
+  }
+}
+
+renderTabs();
+setAll(all);
+if (needsSetup()) openSettings(load); else load();
+</script>
+</body>
+</html>
