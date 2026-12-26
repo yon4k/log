@@ -45,6 +45,7 @@
   #focus{align-self:flex-start;display:flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--accent);border-radius:999px;padding:3px 4px 3px 12px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
   #focus[hidden]{display:none}
   #focus b{font-weight:700}
+  #focus b.full{color:#fff;background:var(--accent);border-radius:999px;padding:0 7px;font-size:12px;margin-left:2px}
   #focus button{border:0;background:var(--accent);color:#fff;border-radius:999px;width:24px;height:24px;font-size:14px;line-height:1;cursor:pointer;padding:0}
   #found .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:6px 10px;margin-bottom:4px;cursor:pointer;color:var(--ink);font-size:14px}
   #found .pick small{display:block;color:var(--sub);font-size:12px}
@@ -350,7 +351,10 @@ function fitPoints(L) {
 }
 function applyFocus() {
   $('#focus').hidden = !focus;
-  $('#focus').innerHTML = focus ? `<span>絞り込み:<b>${esc(focus.n)}</b></span><button type="button" aria-label="絞り込みをやめる">×</button>` : '';
+  // その市区町村の訪問局数(めぐりの対象のうち訪問済み / 対象)
+  let fv = 0, fa = 0;
+  if (focus) for (const p of P) if (p.o && p.o.jis === focus.j && (p.k === 'u' || p.k === 'v')) { fa++; if (p.k === 'v') fv++; }
+  $('#focus').innerHTML = focus ? `<span><b>${esc(focus.n)}</b> 訪問 <b>${fv}</b> / ${fa} 局${fa && fv === fa ? ' <b class="full">全局訪問</b>' : ''}</span><button type="button" aria-label="絞り込みをやめる">×</button>` : '';
   if (!ready) return;
   if (!focus) { map.getSource('fmask').setData(EMPTY); map.getSource('fline').setData(EMPTY); }
   // ほかの市区町村の局は薄くする
@@ -467,7 +471,7 @@ $('#found').addEventListener('click', ev => {
 function renderAll() {
   build();
   areaMade = false;
-  if (ready) { map.getSource('pts').setData(pointsGeo()); applyArea(); aim(); renderCount(); }
+  if (ready) { map.getSource('pts').setData(pointsGeo()); applyArea(); applyFocus(); aim(); renderCount(); }
   const st = $('#status');
   if (Master.list.length && !Master.list.some(o => o.lat != null)) st.textContent = '局マスタに位置がありません。管理ページから新しい局マスタを送ってください';
   else if (Master.list.length) st.textContent = '';
