@@ -6,6 +6,7 @@ const KEY = {
   all: LS.k(KIND, 'all'),       // 記録の全件のキャッシュ(トップページと共有)
   sync: LS.k(KIND, 'sync'),     // { full: 全件を読んだ時刻, last: 最後に差分を読んだ時刻 }
   draft: LS.k(KIND, 'draft'),
+  mapView: LS.k(KIND, 'mapView'), // 地図の位置と表示の切り替え
   tab: LS.k(KIND, 'viewTab'),
 };
 const PREFS = '北海道,青森県,岩手県,宮城県,秋田県,山形県,福島県,茨城県,栃木県,群馬県,埼玉県,千葉県,東京都,神奈川県,新潟県,富山県,石川県,福井県,山梨県,長野県,岐阜県,静岡県,愛知県,三重県,滋賀県,京都府,大阪府,兵庫県,奈良県,和歌山県,鳥取県,島根県,岡山県,広島県,山口県,徳島県,香川県,愛媛県,高知県,福岡県,佐賀県,長崎県,熊本県,大分県,宮崎県,鹿児島県,沖縄県'.split(',');
@@ -27,6 +28,7 @@ const Master = {
     this.list = rows.map(r => ({
       id: r[0], code: r[1], name: r[2], pref: r[3], town: r[4], addr: r[5], type: r[6], state: r[7], stateDate: r[8],
       lunch: r[9], moves: r[10] ? r[10].split('・') : [], old: r[11], plan: r[12],
+      lat: r[13] ? +r[13] : null, lon: r[14] ? +r[14] : null, pos: r[15] || '', jis: r[16] || '', ord: r[16] ? +r[16] : 99999,
     }));
     this.v = v;
     this.byId = new Map(this.list.map(o => [o.id, o]));
