@@ -47,6 +47,7 @@
   .mark.warn{background:#fdecea;color:var(--warn)}
   .mark.v{background:var(--accent);color:#fff}
   .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+  .maplink{display:inline-block;font-size:13px;font-weight:700;margin:2px 0 6px;white-space:nowrap}
 </style>
 </head>
 <body class="k-post">
@@ -153,7 +154,8 @@ function render() {
   const R = rows.filter(r => r.o.pref === pref);
   const live = R.filter(r => isTarget(r.o)), lv = live.filter(r => r.e).length;
   $('#sum').innerHTML = `${esc(pref)}:対象 <b>${nf(live.length)}</b> 局のうち 訪問済み <b>${nf(lv)}</b> 局(${live.length ? (lv / live.length * 100).toFixed(1) : 0}%)` +
-    `<span class="muted">・未訪問 ${nf(live.length - lv)} 局・一時閉鎖中 ${nf(R.filter(r => r.k === 'c').length)} 局${R.some(r => r.k === 'n') ? `・対象外 ${nf(R.filter(r => r.k === 'n').length)} 局` : ''}</span>`;
+    `<span class="muted">・未訪問 ${nf(live.length - lv)} 局・一時閉鎖中 ${nf(R.filter(r => r.k === 'c').length)} 局${R.some(r => r.k === 'n') ? `・対象外 ${nf(R.filter(r => r.k === 'n').length)} 局` : ''}</span>` +
+    ` <a class="maplink" href="map.html?pref=${encodeURIComponent(pref)}">地図で見る</a>`;
 
   // 市区町村ごと(市区町村コードの順。中の局は局番号の順)
   const G = new Map();
@@ -162,7 +164,7 @@ function render() {
     const lt = L.filter(r => isTarget(r.o)), a = lt.filter(r => r.e).length, b = lt.length;
     const full = b && a === b;
     return grp(pref + '|' + t, `${L[0].o.jis ? `<span class="jis">${esc(L[0].o.jis)}</span>` : ''}${esc(t)}<small>未訪問 ${b - a} 局${L.some(r => r.k === 'c') ? `・一時閉鎖中 ${L.filter(r => r.k === 'c').length} 局` : ''}</small><div class="bar"><i style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></i></div>`,
-      `<span class="cnt${full ? ' full' : ''}">${full ? '全局訪問 ' : ''}${a} / ${b}</span>`, () => tableHTML(L.filter(r => shown.has(r.k))));
+      `<span class="cnt${full ? ' full' : ''}">${full ? '全局訪問 ' : ''}${a} / ${b}</span>`, () => (L[0].o.jis ? `<a class="maplink" href="map.html?jis=${encodeURIComponent(L[0].o.jis)}">この市区町村を地図で見る</a>` : '') + tableHTML(L.filter(r => shown.has(r.k))));
   }).join('') || '<p class="empty">局がありません</p>';
 }
 $('#panel').addEventListener('toggle', ev => {

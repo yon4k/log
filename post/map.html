@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="郵便局ログ">
+<title>郵便局の地図 | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .chip .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0;border:1.5px solid}
+  .chip.on .dot{border-color:#fff !important}
+  #find{flex:1;min-width:10em}
+  #found{position:relative}
+  #found .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:6px 10px;margin-bottom:4px;cursor:pointer;color:var(--ink);font-size:14px}
+  #found .pick small{display:block;color:var(--sub);font-size:12px}
+  #mapWrap{position:relative}
+  #map{height:calc(100dvh - 210px);min-height:380px;border-radius:var(--r-card);border:1px solid var(--line);background:#eef0ee;z-index:0}
+  #here{position:absolute;right:10px;bottom:24px;z-index:500;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .count{font-size:13px;color:var(--sub);min-height:1.5em;margin:6px 2px 0}
+  .count b{color:var(--ink)}
+  .leaflet-popup-content{font-family:"Zen Kaku Gothic New",system-ui,sans-serif;font-size:13px;line-height:1.55;margin:10px 12px;min-width:200px}
+  .pp .nm{font-size:15px;font-weight:700}
+  .pp .sub{color:var(--sub)}
+  .pp .st{display:inline-block;font-size:12px;border-radius:999px;padding:0 8px;margin:3px 4px 0 0;background:var(--accent-soft)}
+  .pp .st.warn{background:#fdecea;color:var(--warn)}
+  .pp .go{display:inline-block;margin-top:6px;font-weight:700}
+  .dots-layer{position:absolute;left:0;top:0;pointer-events:none}
+  .leaflet-zoom-anim .dots-layer{visibility:hidden}
+  .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+</style>
+</head>
+<body class="k-post">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>郵便局</h1>
+  <nav class="n3"><a href="./">記録</a><a href="view.html">振り返り</a><a class="on" href="offices.html">局一覧</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="bar" id="kinds"></div>
+  <div class="bar">
+    <input id="find" type="search" placeholder="局名・局番号・住所で探す" enterkeyhint="search" aria-label="局名・局番号・住所で探す">
+  </div>
+  <div id="found"></div>
+  <div id="mapWrap">
+    <div id="map"></div>
+    <button type="button" id="here">現在地</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="status" id="status" style="font-size:13px;color:var(--sub);margin-top:4px"></div>
+  <section class="card" id="nopos" hidden></section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="../common.js"></script>
+<script src="post.js"></script>
+<script>
+'use strict';
+$('#ic').innerHTML = ICON.post;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(() => load());
+
+// 点の種類。順番は描く順(あとのものが上に重なる)
+// 行き漏れを見つけやすいように、未訪問をいちばん目立たせ、いちばん上に描く
+const KINDS = [
+  { k: 'c', name: '一時閉鎖中', fill: '#ffffff', line: '#a3a3a0', r: .7 },
+  { k: 'n', name: '対象外', fill: '#ffffff', line: '#a3a3a0', r: .7 },
+  { k: 'x', name: '訪問済み(今は対象外)', fill: '#c9b8ab', line: '#ffffff', r: .75, short: '訪問済み' },
+  { k: 'v', name: '訪問済み', fill: '#a97a5a', line: '#ffffff', r: .75 },
+  { k: 'u', name: '未訪問', fill: '#e8410c', line: '#ffffff', r: 1.15 },
+];
+const KSTYLE = Object.fromEntries(KINDS.map(x => [x.k, x]));
+const view = store.get(KEY.mapView, {});
+const shown = new Set(view.shown || ['u', 'v', 'x']);
+
+// 絞り込みのボタン。「訪問済み(今はない)」は「訪問済み」と一緒に切り替える
+function renderKinds() {
+  $('#kinds').innerHTML = [['u', 'u'], ['v', 'v,x'], ['c', 'c'], ['n', 'n']].map(([k, ks]) => {
+    const x = KSTYLE[k];
+    return `<button type="button" class="chip${shown.has(k) ? ' on' : ''}" data-ks="${ks}"><span class="dot" style="background:${x.fill};border-color:${x.line}"></span>${x.short || x.name}</button>`;
+  }).join('');
+}
+$('#kinds').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-ks]');
+  if (!b) return;
+  const ks = b.dataset.ks.split(','), on = !shown.has(ks[0]);
+  ks.forEach(k => on ? shown.add(k) : shown.delete(k));
+  saveView(); renderKinds(); dots.redraw(); renderCount();
+});
+
+// ---- 点のデータ ----
+// 訪問済みは訪問したときの位置(記録)、未訪問は局マスタの位置
+let P = [];          // { lat, lon, k, o, e }
+let noPos = [];      // 位置の分からないもの
+function build() {
+  const byOid = new Map(), byCode = new Map(), used = new Set();
+  for (const e of Log.all) {
+    if (e.oid) byOid.set(e.oid, e); else if (e.code) byCode.set(e.code, e);
+  }
+  P = []; noPos = [];
+  for (const o of Master.list) {
+    const e = byOid.get(o.id) || (o.code && byCode.get(o.code)) || null;
+    if (e) used.add(e.id);
+    if (!e && o.state === '廃止') continue;
+    const k = e ? (isTarget(o) ? 'v' : 'x') : o.state !== '営業中' ? 'c' : isTarget(o) ? 'u' : 'n';
+    const lat = e && e.lat != null ? e.lat : o.lat, lon = e && e.lon != null ? e.lon : o.lon;
+    if (lat == null || lon == null) { noPos.push({ k, o, e }); continue; }
+    P.push({ lat, lon, k, o, e });
+  }
+  // 局マスタとつながっていない記録(手入力した局など)
+  for (const e of Log.all) {
+    if (used.has(e.id)) continue;
+    if (e.lat == null || e.lon == null) { noPos.push({ k: 'v', o: null, e }); continue; }
+    P.push({ lat: e.lat, lon: e.lon, k: 'v', o: null, e });
+  }
+  const order = Object.fromEntries(KINDS.map((x, i) => [x.k, i]));
+  P.sort((a, b) => order[a.k] - order[b.k]);
+}
+
+// ---- 点を描く層 ----
+// 2万点を超えるので、マーカーは作らず、見えている範囲だけを1枚の canvas に描く
+const Dots = L.Layer.extend({
+  onAdd(map) {
+    this._map = map;
+    this._c = L.DomUtil.create('canvas', 'dots-layer');
+    map.getPanes().overlayPane.appendChild(this._c);
+    map.on('moveend zoomend resize', this.redraw, this);
+    this.redraw();
+  },
+  onRemove(map) { this._c.remove(); map.off('moveend zoomend resize', this.redraw, this); },
+  redraw() {
+    const map = this._map;
+    if (!map) return;
+    const size = map.getSize(), dpr = window.devicePixelRatio || 1, c = this._c;
+    L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
+    c.width = size.x * dpr; c.height = size.y * dpr;
+    c.style.width = size.x + 'px'; c.style.height = size.y + 'px';
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const z = map.getZoom(), R = z <= 6 ? 2 : z <= 8 ? 3 : z <= 10 ? 4 : z <= 12 ? 5 : 6;
+    const b = map.getBounds().pad(0.05), s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
+    this.hit = [];
+    for (const kd of KINDS) {
+      if (!shown.has(kd.k)) continue;
+      const r = Math.max(1.5, R * kd.r);
+      g.fillStyle = kd.fill; g.strokeStyle = kd.line; g.lineWidth = z <= 7 ? 1 : 1.5;
+      g.beginPath();
+      for (const p of P) {
+        if (p.k !== kd.k || p.lat < s || p.lat > n || p.lon < w || p.lon > e) continue;
+        const q = map.latLngToContainerPoint([p.lat, p.lon]);
+        g.moveTo(q.x + r, q.y); g.arc(q.x, q.y, r, 0, Math.PI * 2);
+        this.hit.push([q.x, q.y, p]);
+      }
+      g.fill(); g.stroke();
+    }
+  },
+  // 押した場所にいちばん近い点(14px以内)。上に描いたものを優先
+  pick(pt) {
+    let best = null, bd = 14 * 14;
+    for (let i = this.hit.length - 1; i >= 0; i--) {
+      const [x, y, p] = this.hit[i], d = (x - pt.x) ** 2 + (y - pt.y) ** 2;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  },
+});
+
+// ---- 吹き出し ----
+function popupHTML(p) {
+  const o = p.o, e = p.e, L = [];
+  const name = o ? o.name : e.name;
+  L.push(`<div class="nm">${esc(name)}</div>`);
+  if (e && o && e.name && e.name !== o.name) L.push(`<div class="sub">訪問したときの名前:${esc(e.name)}</div>`);
+  if (o) L.push(`<div class="sub">${esc(o.code || '局番号不明')}・${esc(o.addr || '住所不明')}</div>`);
+  const st = [];
+  if (o) {
+    st.push(`<span class="st${o.state !== '営業中' ? ' warn' : ''}">${esc(o.state)}${o.state !== '営業中' && o.stateDate ? ' ' + esc(o.stateDate) : ''}</span>`);
+    if (outReason(o)) st.push(`<span class="st warn">${esc(outReason(o))}</span>`);
+    if (o.type !== '郵便局') st.push(`<span class="st">${esc(o.type)}</span>`);
+    if (o.lunch) st.push(`<span class="st">昼休み ${esc(o.lunch)}</span>`);
+    if (o.plan) st.push(`<span class="st warn">${esc(planText(o))}</span>`);
+  }
+  L.push(`<div>${st.join('')}</div>`);
+  if (e) {
+    const af = afterVisit(e);
+    L.push(`<div><b>訪問済み</b> ${e.no ? '#' + e.no + '・' : ''}${esc(e.date)}${af.st !== '営業中' && af.st !== '不明' ? `(その後 ${esc(af.st)})` : ''}</div>`);
+    L.push(`<a class="go" href="index.html?edit=${encodeURIComponent(e.id)}">記録を開く</a>`);
+  } else if (o && isTarget(o)) {
+    L.push(`<div>まだ訪問していません</div><a class="go" href="index.html?oid=${encodeURIComponent(o.id)}">この局を記録する</a>`);
+  }
+  const where = e && e.lat != null ? '' : o && o.pos ? o.pos : '';
+  if (/町名まで|違うかも/.test(where)) L.push(`<div class="sub" style="font-size:11px;margin-top:4px">位置はおおよそです(${esc(where)})</div>`);
+  return `<div class="pp">${L.join('')}</div>`;
+}
+
+// ---- 地図 ----
+const map = L.map('map', { zoomControl: true, minZoom: 4, maxZoom: 18, worldCopyJump: false });
+L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
+  minZoom: 4, maxNativeZoom: 18, maxZoom: 18,
+  attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>',
+}).addTo(map);
+const QS = new URLSearchParams(location.search);
+const AIM = { pref: QS.get('pref') || '', jis: QS.get('jis') || '' };   // 局一覧の「地図で見る」から
+if (AIM.pref || AIM.jis) history.replaceState(null, '', location.pathname);
+if (view.c) map.setView(view.c, view.z); else map.fitBounds([[24, 123], [45.6, 146]]);
+// 都道府県・市区町村の局がぜんぶ入るように地図を動かす(局マスタが届いてから1回だけ)
+function aim() {
+  if (!AIM.pref && !AIM.jis) return;
+  const L = P.filter(p => p.o && (AIM.jis ? p.o.jis === AIM.jis : p.o.pref === AIM.pref));
+  if (!L.length) return;
+  map.fitBounds(L.map(p => [p.lat, p.lon]), { padding: [24, 24], maxZoom: 15 });
+  AIM.pref = AIM.jis = '';
+}
+const dots = new Dots().addTo(map);
+map.on('click', ev => {
+  const p = dots.pick(ev.containerPoint);
+  if (p) L.popup({ maxWidth: 280 }).setLatLng([p.lat, p.lon]).setContent(popupHTML(p)).openOn(map);
+});
+function saveView() {
+  const c = map.getCenter();
+  store.set(KEY.mapView, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: map.getZoom(), shown: [...shown] });
+}
+map.on('moveend', () => { saveView(); renderCount(); });
+
+// 見えている範囲の局数
+function renderCount() {
+  if (!P.length) { $('#count').textContent = ''; return; }
+  const b = map.getBounds(), n = { u: 0, v: 0, x: 0, c: 0, n: 0 };
+  for (const p of P) if (b.contains([p.lat, p.lon])) n[p.k]++;
+  const all = n.u + n.v;
+  $('#count').innerHTML = `この範囲:未訪問 <b style="color:#e8410c">${n.u.toLocaleString()}</b> 局・訪問済み <b>${(n.v + n.x).toLocaleString()}</b> 局` +
+    (all ? `(訪問率 ${(n.v / all * 100).toFixed(1)}%)` : '') + (n.c ? `・一時閉鎖中 ${n.c.toLocaleString()} 局` : '');
+}
+
+// 現在地(押したときだけ。記録には使わない)
+let hereMark = null;
+$('#here').onclick = () => {
+  if (!navigator.geolocation) return toast('この端末では現在地を使えません', true);
+  $('#here').textContent = '探しています…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    $('#here').textContent = '現在地';
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    if (hereMark) hereMark.remove();
+    hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);
+    map.setView(ll, Math.max(map.getZoom(), 14));
+  }, () => { $('#here').textContent = '現在地'; toast('現在地が分かりませんでした(位置情報の許可を確認してください)', true); },
+  { enableHighAccuracy: true, timeout: 10000 });
+};
+
+// ---- 探す ----
+let findTimer;
+function renderFound() {
+  const words = plain($('#find').value).split(/\s+/).filter(Boolean);
+  if (!words.length) { $('#found').innerHTML = ''; return; }
+  const hit = [];
+  for (const p of P) {
+    const o = p.o, t = o ? (o.t || (o.t = plain(o.name) + ' ' + plain(o.addr) + ' ' + o.code + ' ' + plain(o.old))) : plain(p.e.name + ' ' + p.e.code);
+    if (words.every(w => t.includes(w))) hit.push(p);
+    if (hit.length > 30) break;
+  }
+  $('#found').innerHTML = hit.slice(0, 8).map((p, i) =>
+    `<button type="button" class="pick" data-i="${i}">${esc(p.o ? p.o.name : p.e.name)}${p.e ? '(訪問済み)' : p.k === 'c' ? '(一時閉鎖中)' : ''}<small>${esc(p.o ? (p.o.code || '局番号不明') + '・' + p.o.addr : p.e.code)}</small></button>`).join('') +
+    (hit.length > 8 ? '<p class="muted" style="margin:0 0 6px">ほかにもあります。言葉を足すと絞れます</p>' : hit.length ? '' : '<p class="muted" style="margin:0 0 6px">地図の上にはありません</p>');
+  $('#found').hit = hit;
+}
+$('#find').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(renderFound, 200); });
+$('#found').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-i]');
+  if (!b) return;
+  const p = $('#found').hit[+b.dataset.i];
+  if (!shown.has(p.k)) { shown.add(p.k); if (p.k === 'v' || p.k === 'x') { shown.add('v'); shown.add('x'); } renderKinds(); saveView(); }
+  $('#find').value = ''; $('#found').innerHTML = '';
+  map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15));
+  L.popup({ maxWidth: 280 }).setLatLng([p.lat, p.lon]).setContent(popupHTML(p)).openOn(map);
+});
+
+// ---- 位置の分からないもの ----
+function renderNoPos() {
+  const box = $('#nopos'), vis = noPos.filter(x => x.e), un = noPos.filter(x => !x.e && x.k === 'u'), cl = noPos.filter(x => x.k === 'c');
+  box.hidden = !noPos.length;
+  if (!noPos.length) return;
+  box.innerHTML = `<h2>地図に出せない局</h2><p class="muted" style="margin:0 0 6px">位置が分からない局です。未訪問 ${un.length.toLocaleString()} 局、一時閉鎖中 ${cl.length.toLocaleString()} 局、訪問済み ${vis.length.toLocaleString()} 局。</p>` +
+    (un.length ? `<ul class="list">${un.map(x => `<li data-oid="${esc(x.o.id)}"><div class="l1"><span class="main">${esc(x.o.name)}</span><span class="muted">${esc(x.o.code)}</span></div><div class="l2">${esc(x.o.addr)}</div></li>`).join('')}</ul>` : '') +
+    (vis.length ? `<ul class="list">${vis.slice(0, 30).map(x => `<li data-id="${esc(x.e.id)}"><div class="l1"><span class="no">${x.e.no ? '#' + x.e.no : ''}</span><span class="main">${esc(x.e.name)}</span><span class="muted">${esc(x.e.code)}</span></div></li>`).join('')}</ul>` : '');
+}
+$('#nopos').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  if (li) location.href = 'index.html?edit=' + encodeURIComponent(li.dataset.id);
+  const lo = ev.target.closest('li[data-oid]');
+  if (lo) location.href = 'index.html?oid=' + encodeURIComponent(lo.dataset.oid);
+});
+
+// ---- 読み込み ----
+function renderAll() {
+  build();
+  aim();
+  dots.redraw(); renderCount(); renderNoPos();
+  const st = $('#status');
+  if (Master.list.length && !Master.list.some(o => o.lat != null)) st.textContent = '局マスタに位置がありません。管理ページから新しい局マスタを送ってください';
+}
+async function load(full = false) {
+  const st = $('#status');
+  st.textContent = '最新の記録を確認中…';
+  const before = Log.all.length + '|' + Master.v;
+  const rs = await Promise.allSettled([Master.update(), Log.sync({ full, onProgress: n => { st.textContent = `記録を読み込み中…(${n}件)`; } })]);
+  const bad = rs.find(r => r.status === 'rejected');
+  st.textContent = bad ? '最新を確認できませんでした(保存してある記録を表示しています)' : '';
+  if (bad) toast(bad.reason.message, true);
+  if (rs[0].value || Log.all.length + '|' + Master.v !== before || !P.length) renderAll();
+}
+
+(async () => {
+  renderKinds();
+  await Master.loadSaved();
+  renderAll();
+  if (needsSetup()) openSettings(() => load()); else load();
+})();
+</script>
+</body>
+</html>
