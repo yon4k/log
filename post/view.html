@@ -163,19 +163,19 @@ function grp(key, nameHTML, cnt, bodyFn, open) {
 }
 
 // ---- 集計 ----
-// 訪問率:いま営業中の局のうち、訪問したことのある局の割合
+// 訪問率:めぐりの対象の局(営業中で、貯金を扱う局)のうち、訪問したことのある局の割合
 let open = { all: 0, pref: new Map(), town: new Map() };
 function countOpen() {
   open = { all: 0, pref: new Map(), town: new Map() };
   for (const o of Master.list) {
-    if (o.state !== '営業中') continue;
+    if (!isTarget(o)) continue;
     open.all++;
     open.pref.set(o.pref, (open.pref.get(o.pref) || 0) + 1);
     const t = o.pref + '|' + o.town;
     open.town.set(t, (open.town.get(t) || 0) + 1);
   }
 }
-const alive = e => { const o = inf(e).o; return !!o && o.state === '営業中'; };
+const alive = e => { const o = inf(e).o; return !!o && isTarget(o); };
 
 function renderStats(L) {
   const days = countBy(L, e => e.date), live = L.filter(alive).length;
@@ -185,7 +185,7 @@ function renderStats(L) {
     [days.length ? days[0][1] : 0, '1日の最多'],
     [open.all ? pct(live, open.all) : '—', '訪問率'],
   ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('') +
-  (open.all ? `<div class="stat wide"><span>訪問率は、いま営業中の ${nf(open.all)} 局のうち、訪問した ${nf(live)} 局の割合です</span></div>` : '');
+  (open.all ? `<div class="stat wide"><span>訪問率は、めぐりの対象(営業中で貯金を扱う局) ${nf(open.all)} 局のうち、訪問した ${nf(live)} 局の割合です</span></div>` : '');
 }
 
 // ---- タブ ----
@@ -208,7 +208,7 @@ R.pref = L => {
   const G = groupBy(L, e => e.pref);
   return PREFS.filter(p => G.has(p) || !narrowed()).map(p => {
     const X = G.get(p) || [], n = X.filter(alive).length, d = open.pref.get(p) || 0;
-    const rate = d ? `<small>${pct(n, d)}(営業中 ${nf(d)} 局のうち ${nf(n)} 局)</small>` : '';
+    const rate = d ? `<small>${pct(n, d)}(対象 ${nf(d)} 局のうち ${nf(n)} 局)</small>` : '';
     return grp(p, `${esc(p)}${rate}${bar(n, d)}`, `${nf(X.length)}局`, () => {
       const T = groupBy(X, e => inf(e).town), rows = [];
       for (const [k, total] of open.town) {

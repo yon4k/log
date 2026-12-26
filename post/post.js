@@ -28,7 +28,7 @@ const Master = {
     this.list = rows.map(r => ({
       id: r[0], code: r[1], name: r[2], pref: r[3], town: r[4], addr: r[5], type: r[6], state: r[7], stateDate: r[8],
       lunch: r[9], moves: r[10] ? r[10].split('・') : [], old: r[11], plan: r[12],
-      lat: r[13] ? +r[13] : null, lon: r[14] ? +r[14] : null, pos: r[15] || '', jis: r[16] || '', ord: r[16] ? +r[16] : 99999,
+      lat: r[13] ? +r[13] : null, lon: r[14] ? +r[14] : null, pos: r[15] || '', jis: r[16] || '', chokin: r[17] || '', ord: r[16] ? +r[16] : 99999,
     }));
     this.v = v;
     this.byId = new Map(this.list.map(o => [o.id, o]));
@@ -120,6 +120,15 @@ const Log = {
     this.save();
     store.set(KEY.sync, { full: full ? now : s.full, last: now });
   },
+};
+
+// ---- めぐりの対象 -------------------------------------------------------------
+// 営業中で、貯金を扱う局。ゆうちょ銀行の単独店舗は扱いを決めるまで対象外。訪問率の分母はこれ
+const isTarget = o => o.state === '営業中' && !/^扱わない/.test(o.chokin) && o.type !== 'ゆうちょ銀行店舗';
+// 対象外の理由(対象なら '')
+const outReason = o => {
+  if (/^扱わない/.test(o.chokin)) { const m = o.chokin.match(/^扱わない\((.+)\)$/); return m ? 'めぐりの対象外:' + m[1] : '貯金を扱わない(めぐりの対象外)'; }
+  return o.type === 'ゆうちょ銀行店舗' ? 'ゆうちょ銀行の店舗(扱いは未定)' : '';
 };
 
 // ---- 記録と局マスタをつなぐ ---------------------------------------------------

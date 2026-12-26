@@ -183,6 +183,7 @@ $('#form').addEventListener('keydown', ev => {
 function officeHTML(o) {
   const v = visitOf(o, editId), pills = [];
   pills.push(`<span class="pill${stateWarn(o) ? ' warn' : ''}">${esc(o.state)}${o.stateDate && stateWarn(o) ? ' ' + esc(o.stateDate) : ''}</span>`);
+  if (outReason(o)) pills.push(`<span class="pill warn">${esc(outReason(o))}</span>`);
   if (o.type !== '郵便局') pills.push(`<span class="pill">${esc(o.type)}</span>`);
   if (o.lunch) pills.push(`<span class="pill">昼休み ${esc(o.lunch)}</span>`);
   if (o.plan) pills.push(`<span class="pill warn">${esc(planText(o))}</span>`);

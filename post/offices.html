@@ -42,7 +42,7 @@
   .of .ad{display:block;font-weight:400;color:var(--sub);font-size:12px}
   .of .vs{white-space:nowrap;text-align:right;width:6.5em}
   .of tr.v .nm{color:var(--accent)}
-  .of tr.c td{color:var(--sub)}
+  .of tr.c td,.of tr.n td{color:var(--sub)}
   .mark{display:inline-block;font-size:11px;border-radius:999px;padding:0 7px;background:var(--accent-soft);color:var(--ink);margin:2px 4px 0 0;font-weight:400}
   .mark.warn{background:#fdecea;color:var(--warn)}
   .mark.v{background:var(--accent);color:#fff}
@@ -78,8 +78,8 @@ $('#gear').onclick = () => openSettings(() => load());
 const OKEY = LS.k(KIND, 'officesView');
 const saved = store.get(OKEY, {});
 let pref = saved.pref || '';
-// 表示する局:未訪問(営業中)・訪問済み・一時閉鎖中
-const KINDS = [['u', '未訪問'], ['v', '訪問済み'], ['c', '一時閉鎖中']];
+// 表示する局:未訪問(めぐりの対象)・訪問済み・一時閉鎖中・対象外(貯金なし・ゆうちょ店舗)
+const KINDS = [['u', '未訪問'], ['v', '訪問済み'], ['c', '一時閉鎖中'], ['n', '対象外']];
 const shown = new Set(saved.shown || ['u', 'v']);
 const openKeys = new Set();
 const nf = n => n.toLocaleString('ja-JP');
@@ -98,7 +98,7 @@ $('#kinds').addEventListener('click', ev => {
 });
 
 // ---- 局と訪問をつなぐ ----
-let rows = [];   // { o, e, k }  k: u 未訪問(営業中) / v 訪問済み / c 一時閉鎖中(未訪問)
+let rows = [];   // { o, e, k }  k: u 未訪問(対象) / v 訪問済み / c 一時閉鎖中(未訪問) / n 対象外(未訪問)
 function build() {
   const byOid = new Map(), byCode = new Map();
   for (const e of Log.all) { if (e.oid) byOid.set(e.oid, e); else if (e.code) byCode.set(e.code, e); }
@@ -106,7 +106,7 @@ function build() {
   for (const o of Master.list) {
     const e = byOid.get(o.id) || (o.code && byCode.get(o.code)) || null;
     if (!e && o.state === '廃止') continue;
-    rows.push({ o, e, k: e ? 'v' : o.state === '営業中' ? 'u' : 'c' });
+    rows.push({ o, e, k: e ? 'v' : o.state !== '営業中' ? 'c' : isTarget(o) ? 'u' : 'n' });
   }
   // 局番号の順(だいたい地域ごとにまとまる)。番号のない局はあと
   rows.sort((a, b) => (a.o.code || '99999').localeCompare(b.o.code || '99999') || a.o.name.localeCompare(b.o.name));
@@ -115,6 +115,7 @@ function build() {
 // ---- 1局の行 ----
 function rowHTML(r) {
   const o = r.o, e = r.e, m = [];
+  if (outReason(o)) m.push(`<span class="mark warn">${esc(outReason(o))}</span>`);
   if (o.state !== '営業中') m.push(`<span class="mark warn">${esc(o.state)}${o.stateDate ? ' ' + esc(o.stateDate) : ''}</span>`);
   if (o.type !== '郵便局') m.push(`<span class="mark">${esc(o.type === '簡易郵便局' ? '簡易' : o.type)}</span>`);
   if (o.lunch) m.push(`<span class="mark">昼休み ${esc(o.lunch)}</span>`);
@@ -150,15 +151,15 @@ function render() {
   }
 
   const R = rows.filter(r => r.o.pref === pref);
-  const live = R.filter(r => r.o.state === '営業中'), lv = live.filter(r => r.e).length;
-  $('#sum').innerHTML = `${esc(pref)}:営業中 <b>${nf(live.length)}</b> 局のうち 訪問済み <b>${nf(lv)}</b> 局(${live.length ? (lv / live.length * 100).toFixed(1) : 0}%)` +
-    `<span class="muted">・未訪問 ${nf(live.length - lv)} 局・一時閉鎖中 ${nf(R.filter(r => r.k === 'c').length)} 局</span>`;
+  const live = R.filter(r => isTarget(r.o)), lv = live.filter(r => r.e).length;
+  $('#sum').innerHTML = `${esc(pref)}:対象 <b>${nf(live.length)}</b> 局のうち 訪問済み <b>${nf(lv)}</b> 局(${live.length ? (lv / live.length * 100).toFixed(1) : 0}%)` +
+    `<span class="muted">・未訪問 ${nf(live.length - lv)} 局・一時閉鎖中 ${nf(R.filter(r => r.k === 'c').length)} 局${R.some(r => r.k === 'n') ? `・対象外 ${nf(R.filter(r => r.k === 'n').length)} 局` : ''}</span>`;
 
   // 市区町村ごと(市区町村コードの順。中の局は局番号の順)
   const G = new Map();
   for (const r of R) { const t = r.o.town || '(市区町村不明)'; if (!G.has(t)) G.set(t, []); G.get(t).push(r); }
   $('#panel').innerHTML = [...G].sort((a, b) => a[1][0].o.ord - b[1][0].o.ord).map(([t, L]) => {
-    const lt = L.filter(r => r.o.state === '営業中'), a = lt.filter(r => r.e).length, b = lt.length;
+    const lt = L.filter(r => isTarget(r.o)), a = lt.filter(r => r.e).length, b = lt.length;
     const full = b && a === b;
     return grp(pref + '|' + t, `${L[0].o.jis ? `<span class="jis">${esc(L[0].o.jis)}</span>` : ''}${esc(t)}<small>未訪問 ${b - a} 局${L.some(r => r.k === 'c') ? `・一時閉鎖中 ${L.filter(r => r.k === 'c').length} 局` : ''}</small><div class="bar"><i style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></i></div>`,
       `<span class="cnt${full ? ' full' : ''}">${full ? '全局訪問 ' : ''}${a} / ${b}</span>`, () => tableHTML(L.filter(r => shown.has(r.k))));
@@ -179,7 +180,7 @@ $('#panel').addEventListener('click', ev => {
   const tr = ev.target.closest('tr[data-oid]');
   if (!tr) return;
   if (tr.dataset.id) location.href = 'index.html?edit=' + encodeURIComponent(tr.dataset.id);
-  else if (tr.classList.contains('u') && confirm('この局の訪問を記録しますか?')) location.href = 'index.html?oid=' + encodeURIComponent(tr.dataset.oid);
+  else if ((tr.classList.contains('u') || tr.classList.contains('n')) && confirm('この局の訪問を記録しますか?')) location.href = 'index.html?oid=' + encodeURIComponent(tr.dataset.oid);
 });
 $('#pref').addEventListener('change', () => { pref = $('#pref').value; save(); render(); window.scrollTo({ top: 0 }); });
 let qTimer;
