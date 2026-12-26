@@ -32,6 +32,7 @@ const Master = {
     this.byId = new Map(this.list.map(o => [o.id, o]));
     this.byCode = new Map();
     for (const o of this.list) {
+      if (!o.code) continue; // 局番号の分からない局(一時閉鎖中)は、番号では探せない
       if (!this.byCode.has(o.code)) this.byCode.set(o.code, []);
       this.byCode.get(o.code).push(o);
     }
@@ -124,7 +125,7 @@ const officeOf = e => Master.byId.get(e.oid) || null;
 
 // この局を訪問した記録(なければ null)。再訪しないルールなので1件だけ返す。
 function visitOf(o, exceptId) {
-  return Log.all.find(e => e.id !== exceptId && (e.oid ? e.oid === o.id : e.code === o.code)) || null;
+  return Log.all.find(e => e.id !== exceptId && (e.oid ? e.oid === o.id : !!o.code && e.code === o.code)) || null;
 }
 
 // 訪問した局の、その後。{ st: 表示する現状, date, note }

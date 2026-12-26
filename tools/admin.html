@@ -405,8 +405,8 @@ $('#mFile').onchange = async () => {
     const lack = MCOLS.filter((c, i) => ix[i] < 0);
     if (lack.length) throw new Error('列が足りません:' + lack.join('、'));
     const list = rows.slice(1).map(r => ix.map(i => (r[i] ?? '').trim()));
-    const bad = list.filter(r => !r[0] || !/^\d{5}$/.test(r[1]) || !r[2]);
-    if (bad.length) throw new Error(`局ID・局番号(5桁)・局名が正しくない行が ${bad.length} 件あります。Excelで保存し直して、局番号の先頭の0が消えていませんか?\n` + bad.slice(0, 5).map(r => r.slice(0, 3).join(' ')).join('\n'));
+    const bad = list.filter(r => !r[0] || !/^(\d{5})?$/.test(r[1]) || !r[2]); // 局番号は空でもよい(一時閉鎖中で番号の分からない局)
+    if (bad.length) throw new Error(`局ID・局番号(5桁か空)・局名が正しくない行が ${bad.length} 件あります。Excelで保存し直して、局番号の先頭の0が消えていませんか?\n` + bad.slice(0, 5).map(r => r.slice(0, 3).join(' ')).join('\n'));
     if (new Set(list.map(r => r[0])).size !== list.length) throw new Error('同じ局IDの行が重なっています');
     const { meta } = await apiRaw('/post/master?meta=1');
     mData = list;

@@ -186,7 +186,7 @@ function officeHTML(o) {
   if (o.type !== '郵便局') pills.push(`<span class="pill">${esc(o.type)}</span>`);
   if (o.lunch) pills.push(`<span class="pill">昼休み ${esc(o.lunch)}</span>`);
   if (o.plan) pills.push(`<span class="pill warn">${esc(planText(o))}</span>`);
-  return `<div class="nm">${esc(o.name)}</div><div class="ad">${esc(o.code)}・${esc(o.addr)}</div><div class="pills">${pills.join('')}</div>` +
+  return `<div class="nm">${esc(o.name)}</div><div class="ad">${esc(o.code || '局番号不明')}・${esc(o.addr || '住所不明')}</div><div class="pills">${pills.join('')}</div>` +
     (v ? `<div class="alert">訪問済みです(${v.no ? '#' + v.no + '・' : ''}${esc(v.date)})</div>` : '');
 }
 
@@ -272,7 +272,7 @@ function renderFound() {
   hit.sort((a, b) => a[0] - b[0]);
   $('#found').innerHTML = hit.slice(0, 15).map(([, o]) => {
     const v = visitOf(o);
-    return `<button type="button" class="pick" data-oid="${esc(o.id)}">${esc(o.name)}${stateWarn(o) ? `(${esc(o.state)})` : ''}${v ? ` <span class="pill">訪問済み${v.no ? ' #' + v.no : ''}</span>` : ''}<small>${esc(o.code)}・${esc(o.addr)}</small></button>`;
+    return `<button type="button" class="pick" data-oid="${esc(o.id)}">${esc(o.name)}${stateWarn(o) ? `(${esc(o.state)})` : ''}${v ? ` <span class="pill">訪問済み${v.no ? ' #' + v.no : ''}</span>` : ''}<small>${esc(o.code || '局番号不明')}・${esc(o.addr)}</small></button>`;
   }).join('') + (hit.length > 15 ? `<p class="muted">ほか ${(hit.length - 15).toLocaleString()} 局。言葉を足すと絞れます</p>` : hit.length ? '' : '<p class="muted">見つかりません</p>');
 }
 $('#find').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(renderFound, 200); });
