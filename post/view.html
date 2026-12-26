@@ -83,7 +83,11 @@
   .maplink{display:inline-block;font-size:13px;font-weight:700;margin:2px 0 6px;white-space:nowrap}
   .stat.wide b small{font-size:14px;font-weight:500;margin-left:4px}
   .stat.wide span{display:block}
-  .mark.new{background:#e8410c;color:#fff}
+  .mark.new{background:#eeeeec;color:var(--ink)}
+  .fullhead{font-size:15px;margin:4px 2px 10px}
+  .fullhead b{font-size:26px;color:var(--accent);margin-right:2px}
+  .fullhead small{color:var(--sub);margin-left:4px}
+  table.of.full .cd{width:3.2em}
   .ghead .jis{font-size:12px;color:var(--sub);margin-right:6px}
   .ghead .maplink{font-size:12px}
 </style>
@@ -111,7 +115,7 @@
 <script src="post.js"></script>
 <script>
 'use strict';
-const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
+const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['full', '全局訪問'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
 let tab = new URLSearchParams(location.search).get('tab') || store.get(KEY.tab, 'list');
 if (!TABS.some(t => t[0] === tab)) tab = 'list';
 const openKeys = new Set();
@@ -204,7 +208,8 @@ function renderStats(L) {
     [nf(L.length), '訪問局'], [new Set(L.map(e => e.pref).filter(Boolean)).size, '都道府県'],
     [nf(Log.all.filter(e => (e.date || '').startsWith(today().slice(0, 4))).length), '今年'],
   ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('') +
-  (open.all ? `<div class="stat wide"><b>${nf(live)} / ${nf(open.all)}<small>(${pct(live, open.all)})</small></b><span>訪問状況(めぐりの対象の局のうち、訪問した局)</span></div>` : '');
+  (open.all ? `<div class="stat wide"><b>${nf(live)} / ${nf(open.all)}<small>(${pct(live, open.all)})</small></b><span>訪問状況(めぐりの対象の局のうち、訪問した局)</span></div>` : '') +
+  (Master.list.length ? (() => { const F = fullList(); return `<div class="stat wide"><b>${nf(F.done.length)} / ${nf(F.towns)}<small>(${pct(F.done.length, F.towns)})</small></b><span>全局訪問の市区町村(めぐりの対象の局を全部訪問した市区町村)</span></div>`; })() : '');
 }
 
 // ---- タブ ----
@@ -361,6 +366,31 @@ R.office = () => {
   }).join('');
 };
 
+// ---- 全局訪問 ----
+// 市区町村(局マスタの市区町村コード)ごとに、めぐりの対象の局を全部訪問したか。達成日は、最後に訪問した日
+function fullList() {
+  if (!orows) obuild();
+  const G = new Map();
+  for (const r of orows) {
+    if (!isTarget(r.o) || !r.o.jis) continue;
+    if (!G.has(r.o.jis)) G.set(r.o.jis, []);
+    G.get(r.o.jis).push(r);
+  }
+  const done = [];
+  for (const [j, L] of G) if (L.every(r => r.e)) done.push({ j, L, o: L[0].o, d: L.map(r => r.e.date || '').sort().pop() });
+  done.sort((a, b) => b.d.localeCompare(a.d) || a.o.ord - b.o.ord);
+  return { towns: G.size, done };
+}
+R.full = () => {
+  if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
+  const F = fullList();
+  const head = `<div class="fullhead"><b>${nf(F.done.length)}</b> / ${nf(F.towns)} 市区町村<small>(${pct(F.done.length, F.towns)})</small></div>`;
+  if (!F.done.length) return head + '<p class="empty">まだありません</p>';
+  const Y = [...groupBy(F.done, x => x.d.slice(0, 4) || '日付なし')];
+  return head + Y.map(([y, L], i) => grp('full' + y, y === '日付なし' ? y : y + '年', `${L.length}`, () => `<table class="of full">${L.map(x =>
+    `<tr data-jis="${esc(x.j)}"><td class="cd">${esc(x.d.slice(5).replace('-', '/'))}</td><td><span class="onm">${esc(x.o.pref + x.o.town)}</span><span class="ad">${esc(x.j)}・${x.L.length}局</span></td><td class="vs"><a class="maplink" href="map.html?jis=${encodeURIComponent(x.j)}">地図</a></td></tr>`).join('')}</table>`, i < 2)).join('');
+};
+
 // ---- 案件(まだ訪問していない、新しく開いた局) ----
 // その局が、ある日に開いていたか(開局・再開の日より前で、その前の閉鎖日より後なら、閉まっていた)
 const openAt = (o, t) => !o.opened || t >= o.opened || (o.openKind.includes('再開') && !!o.shut && t < o.shut);
@@ -418,6 +448,8 @@ $('#panel').addEventListener('click', ev => {
   const li = ev.target.closest('li[data-id]');
   if (li) return goEdit(li.dataset.id);
   // 局一覧:訪問済みは記録を開く、未訪問はその局で記録を始める(どちらも確かめてから)
+  const tj = ev.target.closest('tr[data-jis]');
+  if (tj) { if (!ev.target.closest('a')) location.href = 'map.html?jis=' + encodeURIComponent(tj.dataset.jis); return; }
   const tr = ev.target.closest('tr[data-oid]');
   if (tr) {
     if (tr.dataset.id) goEdit(tr.dataset.id);
