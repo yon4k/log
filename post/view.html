@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="郵便局ログ">
+<title>郵便局の振り返り | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+  .stat b{display:block;font-size:20px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12px;color:var(--sub)}
+  .stat.wide{grid-column:span 3}
+  .stat.wide b{display:inline;margin-right:8px}
+  .filters{display:grid;grid-template-columns:1fr 8.5em;gap:8px;margin-bottom:10px}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin:0 -2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+  .tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .status{font-size:13px;color:var(--sub);min-height:1.4em;margin-bottom:6px}
+  .ghead{font-size:13px;font-weight:700;color:var(--accent);margin:14px 0 2px;padding-bottom:2px;border-bottom:1px solid var(--line)}
+  .ghead:first-child{margin-top:0}
+  .yhead{font-size:17px;font-weight:700;margin:18px 0 4px}
+  .yhead:first-child{margin-top:0}
+  details.grp{border-top:1px solid var(--line)}
+  details.grp:first-of-type{border-top:none}
+  details.grp>summary{list-style:none;cursor:pointer;padding:9px 2px;display:flex;align-items:baseline;gap:8px}
+  details.grp>summary::-webkit-details-marker{display:none}
+  details.grp>summary::before{content:"›";color:var(--sub);display:inline-block;width:.8em;transition:transform .15s}
+  details.grp[open]>summary::before{transform:rotate(90deg)}
+  details.grp .name{font-weight:700;flex:1;min-width:0}
+  details.grp .name small{font-weight:400;color:var(--sub);margin-left:6px}
+  details.grp .cnt{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700;white-space:nowrap}
+  .body{padding:0 2px 10px 1.3em}
+  .kv{font-size:13px;margin:2px 0 6px}
+  .kv .k{color:var(--sub);margin-right:6px}
+  .tagline{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px}
+  .tag{font-size:12px;background:var(--accent-soft);color:var(--ink);border-radius:999px;padding:1px 8px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:0}
+  .towns{font-size:13px;margin:4px 0 10px}
+  .towns div{display:flex;gap:8px;border-top:1px solid var(--line);padding:3px 0}
+  .towns div:first-child{border-top:none}
+  .towns span:first-child{flex:1}
+  .towns .full{color:var(--accent);font-weight:700}
+  .towns .n{font-variant-numeric:tabular-nums}
+  .st{font-size:12px;color:var(--warn)}
+  .tag b{color:var(--accent);font-weight:700;margin-left:3px}
+  .new{font-size:11px;color:#fff;background:var(--accent);border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
+  .bar{height:6px;background:var(--accent-soft);border-radius:3px;overflow:hidden;margin-top:2px}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .ycard .row{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:2px 0 6px}
+  .ycard .row b{font-size:16px}
+  #mapWrap{position:relative}
+  #map{height:min(70vh,560px);border-radius:var(--r-card);border:1px solid var(--line);background:#e9eef1;z-index:0}
+  .mapBtns{display:flex;gap:6px;margin-bottom:8px}
+  .mapBtns .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .leaflet-popup-content{font-family:"Zen Kaku Gothic New",system-ui,sans-serif;font-size:13px;line-height:1.5;margin:10px 12px}
+  .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+  @media (min-width:600px){ .stats{grid-template-columns:repeat(6,1fr)} .stat.wide{grid-column:span 6} }
+</style>
+</head>
+<body class="k-post">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>郵便局</h1>
+  <nav><a href="./">記録</a><a class="on" href="view.html">振り返り</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="filters">
+    <input id="q" type="search" placeholder="絞り込み(例:愛知 簡易)" enterkeyhint="search" aria-label="絞り込み">
+    <select id="year" aria-label="年"></select>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="status" id="status"></div>
+  <section class="card" id="panel"></section>
+  <p class="muted" style="text-align:center"><button type="button" class="chip" id="full">記録をすべて読み直す</button><br><span id="ver"></span></p>
+</main>
+
+<script src="../common.js"></script>
+<script src="post.js"></script>
+<script>
+'use strict';
+const TABS = [['list', '一覧'], ['pref', '都道府県'], ['map', '地図'], ['year', '年ごと'], ['after', '局のその後'], ['day', '1日の記録'], ['mile', '節目']];
+let tab = store.get(KEY.tab, 'list');
+if (!TABS.some(t => t[0] === tab)) tab = 'list';
+const openKeys = new Set();
+
+$('#ic').innerHTML = ICON.post;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(() => load());
+
+// ---- 小物 ----
+const nf = n => Math.round(n).toLocaleString('ja-JP');
+function groupBy(list, f) {
+  const m = new Map();
+  for (const e of list) { const k = f(e); if (!k) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(e); }
+  return m;
+}
+const countBy = (list, f) => [...groupBy(list, f)].map(([k, L]) => [k, L.length]).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+const tags = pairs => `<div class="tagline">${pairs.map(([k, n]) => `<span class="tag">${esc(k)}<b>${n}</b></span>`).join('')}</div>`;
+const pct = (n, d) => d ? (n === d ? '100' : (n / d * 100).toFixed(1)) + '%' : '—';
+const bar = (n, d) => `<div class="bar"><i style="width:${d ? (n / d * 100).toFixed(1) : 0}%"></i></div>`;
+const EMPTY = '<p class="empty">記録がありません</p>';
+
+// 現状の色(地図・一覧で共通)
+const ST = { '営業中': '#8f4a1f', '移転': '#2166ac', '移転・改称': '#2166ac', '一時閉鎖中': '#e0a100', '廃止': '#55585e', '不明': '#a9abb0' };
+
+// 記録ごとの計算結果(局マスタか記録が変わったら作り直す)
+let info = new Map();
+function inf(e) {
+  let x = info.get(e.id);
+  if (!x) {
+    const o = officeOf(e);
+    x = { o, af: afterVisit(e), town: o ? o.town : '',
+      text: plain([e.no ? '#' + e.no : '', e.date, e.code, e.name, e.pref, e.note, o ? [o.name, o.addr, o.type, o.lunch && '昼休み'].join(' ') : ''].join(' ')) };
+    x.text += ' ' + plain(x.af.st);
+    info.set(e.id, x);
+  }
+  return x;
+}
+
+// ---- 絞り込み ----
+function filtered() {
+  const y = $('#year').value, words = plain($('#q').value).split(/\s+/).filter(Boolean);
+  return Log.all.filter(e => (!y || (e.date || '').startsWith(y)) && words.every(w => inf(e).text.includes(w)));
+}
+const narrowed = () => !!($('#year').value || $('#q').value.trim());
+
+// ---- 記録1件 ----
+function rowHTML(e, opt = {}) {
+  const d = dayInfo(e.date), x = inf(e), o = x.o;
+  const sub = [opt.noPlace ? '' : e.pref + x.town, opt.sub, e.note].filter(Boolean).join(' · ');
+  const st = x.af.st !== '営業中' && x.af.st !== '不明' ? [x.af.st, x.af.date, x.af.note].filter(Boolean).join(' ') : '';
+  const plan = o && o.plan ? '予定:' + planText(o) : '';
+  return `<li data-id="${esc(e.id)}">
+    <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+      ${opt.noDate ? '' : `<span class="d">${opt.noYear ? '' : esc(d.y) + '/'}${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>`}
+      <span class="main">${esc(e.name)}</span><span class="muted">${esc(e.code)}</span></div>
+    ${sub ? `<div class="l2">${esc(sub)}</div>` : ''}
+    ${st || plan ? `<div class="st">${esc([st, plan].filter(Boolean).join(' / '))}</div>` : ''}</li>`;
+}
+const listHTML = (L, opt) => `<ul class="list">${L.map(e => rowHTML(e, opt)).join('')}</ul>`;
+
+// 折りたたみ。中身は開いたときに作る(件数が多いため)
+const bodies = new Map();
+function grp(key, nameHTML, cnt, bodyFn, open) {
+  const k = tab + ':' + key;
+  bodies.set(k, bodyFn);
+  if (open && !openKeys.has('-' + k)) openKeys.add(k);
+  return `<details class="grp" data-key="${esc(k)}"${openKeys.has(k) ? ' open' : ''}>
+    <summary><span class="name">${nameHTML}</span><span class="cnt">${cnt}</span></summary>
+    <div class="body">${openKeys.has(k) ? bodyFn() : ''}</div></details>`;
+}
+
+// ---- 集計 ----
+// 訪問率:いま営業中の局のうち、訪問したことのある局の割合
+let open = { all: 0, pref: new Map(), town: new Map() };
+function countOpen() {
+  open = { all: 0, pref: new Map(), town: new Map() };
+  for (const o of Master.list) {
+    if (o.state !== '営業中') continue;
+    open.all++;
+    open.pref.set(o.pref, (open.pref.get(o.pref) || 0) + 1);
+    const t = o.pref + '|' + o.town;
+    open.town.set(t, (open.town.get(t) || 0) + 1);
+  }
+}
+const alive = e => { const o = inf(e).o; return !!o && o.state === '営業中'; };
+
+function renderStats(L) {
+  const days = countBy(L, e => e.date), live = L.filter(alive).length;
+  $('#stats').innerHTML = [
+    [nf(L.length), '訪問局'], [new Set(L.map(e => e.pref).filter(Boolean)).size, '都道府県'], [nf(days.length), '訪問日数'],
+    [nf(Log.all.filter(e => (e.date || '').startsWith(today().slice(0, 4))).length), '今年'],
+    [days.length ? days[0][1] : 0, '1日の最多'],
+    [open.all ? pct(live, open.all) : '—', '訪問率'],
+  ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('') +
+  (open.all ? `<div class="stat wide"><span>訪問率は、いま営業中の ${nf(open.all)} 局のうち、訪問した ${nf(live)} 局の割合です</span></div>` : '');
+}
+
+// ---- タブ ----
+const R = {};
+
+const monthsHTML = L => {
+  let html = '';
+  for (const [m, X] of groupBy(L, e => (e.date || '').slice(5, 7) || '--')) html += `<div class="ghead">${+m || '?'}月 <span class="muted">${X.length}局</span></div>` + listHTML(X, { noYear: true });
+  return html;
+};
+R.list = L => {
+  if (!L.length) return EMPTY;
+  const S = [...L].sort(entryDesc);
+  if (S.length <= 100) return listHTML(S);
+  const G = [...groupBy(S, e => (e.date || '').slice(0, 4) || '日付なし')];
+  return G.map(([y, X], i) => grp(y, esc(y) + (/^\d/.test(y) ? '年' : ''), `${nf(X.length)}局`, () => monthsHTML(X), i === 0)).join('');
+};
+
+R.pref = L => {
+  const G = groupBy(L, e => e.pref);
+  return PREFS.filter(p => G.has(p) || !narrowed()).map(p => {
+    const X = G.get(p) || [], n = X.filter(alive).length, d = open.pref.get(p) || 0;
+    const rate = d ? `<small>${pct(n, d)}(営業中 ${nf(d)} 局のうち ${nf(n)} 局)</small>` : '';
+    return grp(p, `${esc(p)}${rate}${bar(n, d)}`, `${nf(X.length)}局`, () => {
+      const T = groupBy(X, e => inf(e).town), rows = [];
+      for (const [k, total] of open.town) {
+        const [pp, t] = k.split('|');
+        if (pp === p) rows.push([t, (T.get(t) || []).filter(alive).length, total]);
+      }
+      const seen = rows.filter(r => r[1]).sort((a, b) => b[1] / b[2] - a[1] / a[2] || b[2] - a[2]), none = rows.filter(r => !r[1]);
+      return (seen.length ? `<div class="ghead">訪問した市区町村 ${seen.length} / ${rows.length}</div><div class="towns">${seen.map(([t, a, b]) =>
+          `<div${a === b ? ' class="full"' : ''}><span>${esc(t)}${a === b ? ' 全局訪問' : ''}</span><span class="n">${a} / ${b}</span></div>`).join('')}</div>` : '') +
+        (none.length && !narrowed() ? `<div class="ghead">まだの市区町村 ${none.length}</div><div class="kv">${esc(none.map(r => r[0]).join('、'))}</div>` : '') +
+        (X.length ? `<div class="ghead">訪問した局</div>` + listHTML([...X].sort(entryDesc)) : '');
+    });
+  }).join('') || EMPTY;
+};
+
+// 都道府県ごとの初訪問(絞り込みに関係なく全記録から)
+function firstPrefs() {
+  const m = new Map();
+  for (const e of [...Log.all].sort(entryAsc)) if (e.pref && !m.has(e.pref)) m.set(e.pref, e);
+  return m;
+}
+R.year = L => {
+  const G = groupBy(L, e => (e.date || '').slice(0, 4)), ys = [...G.keys()].sort().reverse();
+  if (!ys.length) return EMPTY;
+  const max = Math.max(...ys.map(y => G.get(y).length)), fp = firstPrefs();
+  return ys.map(y => {
+    const Y = G.get(y);
+    return grp(y, `${esc(y)}年${bar(Y.length, max)}`, `${nf(Y.length)}局`, () => {
+      const days = countBy(Y, e => e.date), M = groupBy(Y, e => e.date.slice(5, 7)), mm = Math.max(...[...M.values()].map(x => x.length));
+      const nw = [...fp].filter(([, e]) => e.date.startsWith(y)).map(([p]) => p);
+      return `<div class="ycard"><div class="row"><span><b>${days.length}</b> 日</span><span><b>${new Set(Y.map(e => e.pref)).size}</b> 都道府県</span><span>1日の最多 <b>${days[0][1]}</b> 局</span></div>` +
+        (nw.length ? `<div class="kv"><span class="k">初めての都道府県</span>${esc(nw.join('、'))}</div>` : '') +
+        `<div class="towns">${[...M].sort().map(([m, x]) => `<div><span style="flex:none;width:3em">${+m}月</span><span style="flex:1;align-self:center">${bar(x.length, mm)}</span><span class="n">${x.length}局</span></div>`).join('')}</div>` +
+        tags(countBy(Y, e => e.pref)) + '</div>';
+    });
+  }).join('');
+};
+
+R.after = L => {
+  if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
+  const byDate = X => [...X].sort((a, b) => (inf(b).af.date || '').localeCompare(inf(a).af.date || ''));
+  const G = groupBy(L, e => inf(e).af.st), sec = [];
+  for (const [k, n] of [['移転・改称', '訪問したあとに移転・改称'], ['移転', '訪問したあとに移転'], ['一時閉鎖中', '一時閉鎖中'], ['廃止', '廃止'], ['不明', '局マスタとつながっていない']])
+    if (G.has(k)) sec.push(grp(k, `<span class="dot" style="background:${ST[k]}"></span>${n}`, `${G.get(k).length}局`, () => listHTML(byDate(G.get(k)))));
+  const plan = L.filter(e => inf(e).o && inf(e).o.plan).sort((a, b) => inf(a).o.plan.localeCompare(inf(b).o.plan));
+  if (plan.length) sec.unshift(grp('plan', 'これからの予定がある', `${plan.length}局`, () => listHTML(plan), true));
+  return `<div class="kv">訪問した ${nf(L.length)} 局のうち、${nf((G.get('営業中') || []).length)} 局は訪問したときのまま営業中です。</div>` + sec.join('');
+};
+
+R.day = L => {
+  const G = groupBy([...L].sort(entryAsc), e => e.date);
+  if (!G.size) return EMPTY;
+  const D = [...G].sort((a, b) => b[1].length - a[1].length || b[0].localeCompare(a[0])), max = D[0][1].length;
+  return `<div class="ghead">局数の多い日(上位${Math.min(50, D.length)}日)</div>` + D.slice(0, 50).map(([d, X]) => {
+    const i = dayInfo(d), ps = countBy(X, e => e.pref).map(p => p[0]).join('・');
+    return grp(d, `${esc(i.y)}/${esc(i.md)}<span class="${i.cls}">(${i.w})</span><small>${esc(ps)}</small>${bar(X.length, max)}`, `${X.length}局`, () => listHTML(X, { noDate: true }));
+  }).join('');
+};
+
+R.mile = L => {
+  const S = L.filter(e => e.no).sort((a, b) => a.no - b.no);
+  if (!S.length) return EMPTY;
+  const M = S.filter(e => e.no === 1 || e.no % 100 === 0).reverse();
+  const last = Log.all.reduce((m, e) => Math.max(m, e.no || 0), 0), next = (Math.floor(last / 100) + 1) * 100;
+  const days = n => Math.round((new Date(n.date) - new Date(S[0].date)) / 86400e3);
+  const ids = new Set(L.map(e => e.id)), fp = [...firstPrefs()].filter(([, e]) => ids.has(e.id));
+  return (narrowed() ? '' : `<div class="kv">次の節目 <b>#${nf(next)}</b> まで、あと <b>${next - last}</b> 局</div>`) +
+    `<div class="ghead">100局ごと</div>` + listHTML(M) +
+    `<div class="ghead">初めての都道府県(${fp.length})</div><ul class="list">${fp.map(([p, e], i) => rowHTML(e, { noPlace: true, sub: `${i + 1}番目・${p}` })).reverse().join('')}</ul>`;
+};
+
+// ---- 地図 ----
+let map = null, mapLayer = null, leafletLoading = null;
+function loadLeaflet() {
+  if (window.L && window.L.map) return Promise.resolve();
+  if (leafletLoading) return leafletLoading;
+  leafletLoading = new Promise((res, rej) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+    document.head.append(css);
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    s.onload = res; s.onerror = () => { leafletLoading = null; rej(new Error('地図を読み込めませんでした(電波を確認してください)')); };
+    document.head.append(s);
+  });
+  return leafletLoading;
+}
+const LEG = [['営業中', '営業中'], ['移転', '移転'], ['一時閉鎖中', '一時閉鎖中'], ['廃止', '廃止']];
+R.map = L => {
+  setTimeout(() => drawMap(L), 0);
+  const no = L.filter(e => e.lat == null || e.lon == null).sort(entryDesc);
+  return `<div id="mapWrap"><div id="map"></div></div>
+    <p class="muted" style="margin:6px 0 0">${LEG.map(([k, n]) => `<span style="white-space:nowrap;margin-right:10px"><span class="dot" style="background:${ST[k]}"></span>${n}</span>`).join('')}<br>点は訪問したときの位置です。</p>` +
+    (no.length ? `<div class="ghead">位置が空の記録(${no.length})</div>` + listHTML(no) : '');
+};
+async function drawMap(L) {
+  const el = $('#map');
+  if (!el) return;
+  try { await loadLeaflet(); } catch (e) { el.innerHTML = `<p class="empty" style="padding:16px">${esc(e.message)}</p>`; return; }
+  if ($('#map') !== el) return; // 待っている間に描き直された
+  if (map) { map.remove(); map = null; }
+  // 点が多いので canvas に描く
+  map = window.L.map('map', { preferCanvas: true });
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+  }).addTo(map);
+  mapLayer = window.L.featureGroup().addTo(map);
+  // 営業中を先に描いて、変化のあった局を上に重ねる
+  const P = L.filter(e => e.lat != null && e.lon != null).sort((a, b) => (inf(b).af.st === '営業中') - (inf(a).af.st === '営業中'));
+  for (const e of P) {
+    const x = inf(e), st = [x.af.st, x.af.date, x.af.note].filter(Boolean).join(' ');
+    window.L.circleMarker([e.lat, e.lon], { radius: 5, color: '#fff', weight: 1, fillColor: ST[x.af.st] || ST['不明'], fillOpacity: .9 })
+      .bindPopup(() => `<b>${e.no ? '#' + e.no + ' ' : ''}${esc(e.name)}</b><br>${esc(e.code)}・${esc(e.date)}<br>${esc(st)}${e.note ? '<br>' + esc(e.note) : ''}<br><a href="index.html?edit=${encodeURIComponent(e.id)}">記録を開く</a>`)
+      .addTo(mapLayer);
+  }
+  const b = P.length ? mapLayer.getBounds() : null;
+  if (b) map.fitBounds(b, { padding: [20, 20], maxZoom: 15 }); else map.fitBounds([[24, 122.5], [45.6, 146]]);
+}
+
+// ---- 描画 ----
+function renderTabs() {
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
+}
+$('#tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-tab]');
+  if (!b) return;
+  tab = b.dataset.tab;
+  store.set(KEY.tab, tab);
+  renderTabs(); render();
+});
+function render() {
+  const L = filtered();
+  renderStats(L);
+  bodies.clear();
+  if (map) { map.remove(); map = null; }
+  $('#panel').innerHTML = R[tab](L);
+}
+$('#panel').addEventListener('toggle', ev => {
+  const d = ev.target;
+  if (!d.matches || !d.matches('details.grp')) return;
+  const k = d.dataset.key;
+  if (d.open) {
+    openKeys.add(k); openKeys.delete('-' + k);
+    const body = $('.body', d);
+    if (!body.innerHTML && bodies.has(k)) body.innerHTML = bodies.get(k)();
+  } else { openKeys.delete(k); openKeys.add('-' + k); }
+}, true);
+$('#panel').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  if (li) location.href = 'index.html?edit=' + encodeURIComponent(li.dataset.id);
+});
+let qTimer;
+$('#q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(render, 250); });
+$('#year').addEventListener('change', render);
+
+function renderAll() {
+  info = new Map();
+  countOpen();
+  const cur = $('#year').value, ys = [...new Set(Log.all.map(e => (e.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  $('#year').innerHTML = '<option value="">すべての年</option>' + ys.map(y => `<option value="${y}">${y}年</option>`).join('');
+  if (ys.includes(cur)) $('#year').value = cur;
+  $('#ver').textContent = Master.v ? `局マスタ:${Master.v.slice(0, 4)}/${Master.v.slice(4, 6)}/${Master.v.slice(6, 8)} 版・${nf(Master.list.length)}局` : '';
+  render();
+}
+
+async function load(full = false) {
+  const st = $('#status');
+  st.textContent = '最新の記録を確認中…';
+  $('#full').disabled = true;
+  const before = JSON.stringify(Log.all);
+  const rs = await Promise.allSettled([
+    Master.update(),
+    Log.sync({ full, onProgress: n => { st.textContent = `記録を読み込み中…(${nf(n)}件)`; } }),
+  ]);
+  $('#full').disabled = false;
+  // 変わったときだけ描き直す(見ている地図や折りたたみを動かさないため)
+  if (rs[0].value || JSON.stringify(Log.all) !== before) renderAll();
+  const bad = rs.find(r => r.status === 'rejected');
+  st.textContent = bad ? '最新を確認できませんでした(保存してある記録を表示しています)' : '';
+  if (bad) toast(bad.reason.message, true); else if (full) toast('すべて読み直しました');
+}
+$('#full').onclick = () => load(true);
+
+(async () => {
+  renderTabs();
+  await Master.loadSaved();
+  renderAll();
+  if (needsSetup()) openSettings(() => load()); else load();
+})();
+</script>
+</body>
+</html>

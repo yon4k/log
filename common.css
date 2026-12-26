@@ -7,6 +7,7 @@
 body.k-flight{ --accent:#1e4f8f; --accent-soft:#e8eef6; }
 body.k-ship  { --accent:#127079; --accent-soft:#e4f1f2; }
 body.k-bus   { --accent:#14513d; --accent-soft:#e7f0ec; }
+body.k-post  { --accent:#8f4a1f; --accent-soft:#f5ebe2; }
 
 [hidden]{display:none !important}
 *{box-sizing:border-box}

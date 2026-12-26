@@ -1,6 +1,6 @@
 // log(移動ログ)API — Cloudflare Worker
-// 飛行機・船・バスの記録を Notion に読み書きする。
-// パスの先頭(/flight /ship /bus)で使うDBを切り替える。
+// 飛行機・船・バス・郵便局の記録を Notion に読み書きする。
+// パスの先頭(/flight /ship /bus /post)で使うDBを切り替える。
 //
 // 環境変数
 //   NOTION_TOKEN    シークレット  Notion インテグレーションのシークレット
@@ -9,13 +9,15 @@
 //   FLIGHT_DB_ID    テキスト      飛行機DBのID(URLまるごとでも可)
 //   SHIP_DB_ID      テキスト      船DBのID
 //   BUS_DB_ID       テキスト      バスDB(buslogと共有)のID
+//   POST_DB_ID      テキスト      郵便局DBのID
+//   POST_KV         KVのバインド  郵便局の局マスタの置き場所(/post/master)
 //   IMPORT_ENABLED  テキスト      "1" のときだけ一括登録(/import)を受け付ける。移行が終わったら消す
 
 const NOTION_VERSION = '2022-06-28';
 
 // ---- ログの種類ごとの定義 ---------------------------------------------
-// t: number / date / select / text
-// fmt: upper(大文字に) / digits(数字だけに)
+// t: number(正の整数) / float(小数) / date / select / text
+// fmt: upper(大文字に) / digits(数字だけに) / code5(数字だけにして5桁に。先頭の0を補う)
 const KINDS = {
   flight: {
     env: 'FLIGHT_DB_ID',
@@ -88,9 +90,29 @@ const KINDS = {
       return head + (e.operator || 'バス');
     },
   },
+  // 郵便局。name は訪問時の局名で、あとで改称しても変えない。
+  // 住所や現状は変わるので入れず、局マスタ(/post/master)と oid(局ID)でつなぐ。
+  post: {
+    env: 'POST_DB_ID',
+    setup: true,
+    numbered: true,
+    fields: [
+      { k: 'no',   col: '通番',     t: 'number' },
+      { k: 'date', col: '日付',     t: 'date' },
+      { k: 'code', col: '局番号',   t: 'text',   max: 5, fmt: 'code5' },
+      { k: 'name', col: '局名',     t: 'text',   max: 100 },
+      { k: 'oid',  col: '局ID',     t: 'text',   max: 20 },
+      { k: 'pref', col: '都道府県', t: 'select', max: 10 },
+      { k: 'lat',  col: '緯度',     t: 'float' },
+      { k: 'lon',  col: '経度',     t: 'float' },
+      { k: 'note', col: '備考',     t: 'text',   max: 2000 },
+    ],
+    title: e => [e.no ? `#${e.no}` : '', e.code, e.name || '郵便局'].filter(Boolean).join(' '),
+  },
 };
 
 const TITLE_COL = 'タイトル';
+const MASTER_MAX = 8 * 1024 * 1024; // 局マスタ(圧縮後)の大きさの上限
 const IMPORT_MAX = 25; // 1回の /import で受け付ける件数(Workerの無料枠のサブリクエスト上限50に収めるため)
 
 // ---- 入口 ---------------------------------------------------------------
@@ -101,7 +123,7 @@ export default {
     const okOrigin = allowed.includes(origin);
     const cors = okOrigin ? {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type,X-App-Key',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin',
@@ -117,7 +139,7 @@ export default {
     }
 
     try {
-      return await route(req, env, json);
+      return await route(req, env, json, cors);
     } catch (err) {
       if (err instanceof HttpError) return json({ error: err.message }, err.status);
       return json({ error: 'サーバーでエラーが起きました: ' + (err && err.message || err) }, 500);
@@ -125,7 +147,7 @@ export default {
   },
 };
 
-async function route(req, env, json) {
+async function route(req, env, json, cors) {
   const url = new URL(req.url);
   const parts = url.pathname.split('/').filter(Boolean);
   const m = req.method;
@@ -139,7 +161,8 @@ async function route(req, env, json) {
 
   const kindName = parts[0];
   const K = KINDS[kindName];
-  if (!K) throw new HttpError(404, '知らないログの種類です(flight / ship / bus)');
+  if (!K) throw new HttpError(404, '知らないログの種類です(flight / ship / bus / post)');
+  if (kindName === 'post' && parts[1] === 'master' && parts.length === 2) return master(req, env, url, json, cors);
   const db = dbId(env[K.env]);
   if (!db) throw new HttpError(500, `${K.env} が設定されていません`);
   const ctx = { env, K, db };
@@ -179,7 +202,11 @@ async function listEntries({ env, K, db }, url) {
   sorts.push(K.numbered
     ? { property: '通番', direction: 'descending' }
     : { timestamp: 'created_time', direction: 'descending' });
-  const r = await notion(env, `/databases/${db}/query`, 'POST', { page_size: limit, start_cursor: cursor, sorts });
+  // since … この時刻以降に作った・直した記録だけ(件数の多いログで、差分だけ取るため)
+  const since = url.searchParams.get('since') || '';
+  if (since && !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(since)) throw new HttpError(400, 'since の形が正しくありません');
+  const filter = since ? { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since } } : undefined;
+  const r = await notion(env, `/databases/${db}/query`, 'POST', { page_size: limit, start_cursor: cursor, sorts, filter });
   return { entries: r.results.map(p => fromPage(K, p)), next_cursor: r.has_more ? r.next_cursor : null };
 }
 
@@ -258,16 +285,45 @@ async function setup({ env, K, db }) {
   for (const f of K.fields) {
     const cur = d.properties[f.col];
     if (cur) {
-      const want = { number: 'number', date: 'date', select: 'select', text: 'rich_text' }[f.t];
+      const want = { number: 'number', float: 'number', date: 'date', select: 'select', text: 'rich_text' }[f.t];
       if (cur.type !== want) throw new HttpError(400, `列「${f.col}」の型が違います(今:${cur.type}、必要:${want})。Notionで消すか名前を変えてから、もう一度実行してください`);
       continue;
     }
-    props[f.col] = f.t === 'number' ? { number: { format: 'number' } }
+    props[f.col] = f.t === 'number' || f.t === 'float' ? { number: { format: 'number' } }
       : f.t === 'date' ? { date: {} }
       : f.t === 'select' ? { select: {} }
       : { rich_text: {} };
   }
   if (Object.keys(props).length) await notion(env, `/databases/${db}`, 'PATCH', { properties: props });
+}
+
+// ---- 郵便局の局マスタ(KV) -----------------------------------------------
+// 公開してはいけないデータなので、合言葉が合ったときだけ渡す。
+//   meta        … 今の版 { v, count, size, prev }
+//   master:<v>  … 中身(gzipで圧縮したJSON)。1つ前の版も残す
+async function master(req, env, url, json, cors) {
+  const kv = env.POST_KV;
+  if (!kv) throw new HttpError(500, '局マスタの置き場所がありません(KVを POST_KV という名前でつないでください)');
+  const meta = await kv.get('meta', 'json');
+  if (req.method === 'GET') {
+    if (url.searchParams.get('meta')) return json({ meta: meta ? { v: meta.v, count: meta.count, size: meta.size } : null });
+    const want = url.searchParams.get('v') || (meta && meta.v);
+    const buf = want ? await kv.get('master:' + want, 'arrayBuffer') : null;
+    if (!buf) throw new HttpError(404, '局マスタがまだありません(管理ページから送ってください)');
+    return new Response(buf, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...cors } });
+  }
+  if (req.method === 'PUT') {
+    const v = url.searchParams.get('v') || '', count = parseInt(url.searchParams.get('count') || '', 10);
+    if (!/^[0-9TZ]{16}$/.test(v) || !(count > 0)) throw new HttpError(400, '版か件数が正しくありません');
+    const buf = await req.arrayBuffer();
+    const h = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+    if (buf.byteLength > MASTER_MAX || h[0] !== 0x1f || h[1] !== 0x8b) throw new HttpError(400, '局マスタの形が正しくありません');
+    await kv.put('master:' + v, buf);
+    await kv.put('meta', JSON.stringify({ v, count, size: buf.byteLength, prev: meta ? meta.v : '' }));
+    if (meta && meta.prev && meta.prev !== v) await kv.delete('master:' + meta.prev);
+    return json({ ok: true, meta: { v, count, size: buf.byteLength } });
+  }
+  throw new HttpError(404, '見つかりません');
 }
 
 // ---- 変換 ---------------------------------------------------------------
@@ -281,10 +337,16 @@ function clean(K, raw) {
       e[f.k] = Number.isFinite(n) && n > 0 ? n : null;
       continue;
     }
+    if (f.t === 'float') {
+      const n = v === null || String(v ?? '').trim() === '' ? NaN : Number(v);
+      e[f.k] = Number.isFinite(n) ? n : null;
+      continue;
+    }
     v = String(v ?? '').trim();
     if (f.t === 'date') { e[f.k] = normDate(v); continue; }
     if (f.fmt === 'upper') v = v.toUpperCase();
     if (f.fmt === 'digits') v = v.replace(/\D/g, '');
+    if (f.fmt === 'code5') { v = v.replace(/\D/g, ''); if (v) v = v.padStart(5, '0'); }
     if (f.t === 'select') v = v.replace(/,/g, '、'); // Notionのセレクトはカンマを使えない
     e[f.k] = v.slice(0, f.max || 200);
   }
@@ -310,6 +372,7 @@ function toProps(K, e) {
   for (const f of K.fields) {
     const v = e[f.k];
     if (f.t === 'number') props[f.col] = { number: v || null };
+    else if (f.t === 'float') props[f.col] = { number: v ?? null };
     else if (f.t === 'date') props[f.col] = { date: v ? { start: v } : null };
     else if (f.t === 'select') props[f.col] = { select: v ? { name: v } : null };
     else props[f.col] = { rich_text: v ? [{ text: { content: v } }] : [] };
@@ -322,8 +385,9 @@ function fromPage(K, page) {
   const e = { id: page.id, created: page.created_time };
   for (const f of K.fields) {
     const x = p[f.col];
-    if (!x) { e[f.k] = f.t === 'number' ? null : ''; continue; }
-    if (f.t === 'number') e[f.k] = x.number ?? null;
+    const num = f.t === 'number' || f.t === 'float';
+    if (!x) { e[f.k] = num ? null : ''; continue; }
+    if (num) e[f.k] = x.number ?? null;
     else if (f.t === 'date') e[f.k] = x.date ? x.date.start.slice(0, 10) : '';
     else if (f.t === 'select') e[f.k] = x.select ? x.select.name : '';
     else e[f.k] = (x.rich_text || []).map(t => t.plain_text).join('');

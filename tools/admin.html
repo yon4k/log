@@ -59,6 +59,7 @@
     <button class="sub" data-setup="flight">飛行機の列を作る</button>
     <button class="sub" data-setup="ship">船の列を作る</button>
     <button class="sub" data-setup="bus">バスに通番の列を足す</button>
+    <button class="sub" data-setup="post">郵便局の列を作る</button>
   </div>
   <div class="out" id="setupOut"></div>
 </section>
@@ -71,6 +72,7 @@
     <option value="flight">飛行機(flight_log.csv)</option>
     <option value="ship">船(ship_log.csv)</option>
     <option value="bus">バス(bus_log.csv)</option>
+    <option value="post">郵便局(post_log.csv)</option>
   </select>
   <label for="file">CSVファイル</label>
   <input id="file" type="file" accept=".csv,text/csv">
@@ -98,6 +100,22 @@
   </div>
   <progress id="numProg" hidden max="1" value="0"></progress>
   <div class="out" id="numOut"></div>
+</section>
+
+<section>
+  <h2>5. 郵便局:局マスタを送る</h2>
+  <p class="note"><code>02_局マスタ.csv</code> を選ぶと、Cloudflare に新しい版として置きます。各端末は、次に郵便局のページを開いたときに新しい版を読み込みます。<code>IMPORT_ENABLED</code> は関係ありません。</p>
+  <label for="mFile">局マスタ(02_局マスタ.csv)</label>
+  <input id="mFile" type="file" accept=".csv,text/csv">
+  <div class="row"><button id="mRun" disabled>送る</button></div>
+  <div class="out" id="mOut"></div>
+</section>
+
+<section>
+  <h2>6. 郵便局:訪問記録をCSVで書き出す</h2>
+  <p class="note">Notionの記録を <code>01_訪問記録.csv</code> と同じ形で書き出します。一覧や地図を作り直すとき、控えを取るときに使います。</p>
+  <div class="row"><button class="sub" id="xRun">書き出す</button></div>
+  <div class="out" id="xOut"></div>
 </section>
 
 </main>
@@ -139,7 +157,7 @@ $('#save').onclick = async () => {
   out.textContent = '確認中…';
   try {
     const r = await api('/ping');
-    const name = { flight: '飛行機', ship: '船', bus: 'バス' };
+    const name = NAME;
     const lines = Object.entries(r.kinds).map(([k, v]) => `${name[k]}DB:${v ? '設定済み' : '未設定'}`);
     lines.push(`一括登録:${r.import ? '使える' : '無効(IMPORT_ENABLED が 1 ではない)'}`);
     out.innerHTML = '<span class="ok">接続できました。</span>\n' + esc(lines.join('\n'));
@@ -161,7 +179,7 @@ document.querySelectorAll('[data-setup]').forEach(b => b.onclick = async () => {
   }
 });
 
-const NAME = { flight: '飛行機', ship: '船', bus: 'バス' };
+const NAME = { flight: '飛行機', ship: '船', bus: 'バス', post: '郵便局' };
 
 // ---- 3. 取り込み ----
 const MAP = {
@@ -171,10 +189,11 @@ const MAP = {
             '等級': 'cls', '席': 'seat', '備考': 'note' },
   bus:    { '通番': 'no', '日付': 'date', '事業者': 'operator', '登録番号': 'plate', '社番': 'fleet', '乗車': 'from', '降車': 'to',
             '系統': 'route', '備考': 'note' },
+  post:   { '通番': 'no', '日付': 'date', '局番号': 'code', '局名': 'name', '局ID': 'oid', '都道府県': 'pref', '緯度': 'lat', '経度': 'lon', '備考': 'note' },
 };
 // 中身で同じ記録かを見分けるための鍵(バスは buslog で入れた通番のない記録と重ならないように)
 const normDate = v => { const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec((v || '').trim()); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
-const contentKey = e => [normDate(e.date), e.operator || e.airline || e.company || '', e.from || '', e.to || ''].join('|');
+const contentKey = e => [normDate(e.date), e.operator || e.airline || e.company || e.oid || '', e.from || e.name || '', e.to || ''].join('|');
 const BATCH = 25;
 let pending = [];
 let previewSeq = 0; // 新しいプレビューが始まったら、古いほうの結果は捨てる
@@ -337,9 +356,19 @@ $('#run').onclick = async () => {
     for (let i = 0; i < pending.length; i += BATCH) {
       const batch = pending.slice(i, i + BATCH);
       out.textContent = `取り込み中… ${i} / ${pending.length}`;
-      const r = await api(`/${kind}/import`, { method: 'POST', body: { entries: batch } });
-      ok += r.created.length;
-      r.errors.forEach(x => errs.push(`通番 ${batch[x.index].no || '?'}:${x.error}`));
+      // Notionが混み合って断られた分は、待ってからその分だけやり直す(最大6回)
+      let rest = batch;
+      for (let turn = 0; rest.length; turn++) {
+        const r = await api(`/${kind}/import`, { method: 'POST', body: { entries: rest } });
+        ok += r.created.length;
+        const busy = r.errors.filter(x => /混み合/.test(x.error));
+        r.errors.filter(x => !busy.includes(x)).forEach(x => errs.push(`通番 ${rest[x.index].no || '?'}:${x.error}`));
+        if (!busy.length) break;
+        if (turn >= 5) { busy.forEach(x => errs.push(`通番 ${rest[x.index].no || '?'}:${x.error}`)); break; }
+        rest = busy.map(x => rest[x.index]);
+        out.textContent = `取り込み中… ${i} / ${pending.length}(Notionが混み合っているので待っています)`;
+        await new Promise(res => setTimeout(res, 4000 * (turn + 1)));
+      }
       prog.value = i + batch.length;
     }
     out.innerHTML = `<span class="ok">${ok} 件を取り込みました。</span>` +
@@ -350,6 +379,78 @@ $('#run').onclick = async () => {
     $('#file').disabled = false; $('#kind').disabled = false;
     pending = [];
   }
+};
+
+// ---- 5. 局マスタを送る ----
+// 列の並びは post/post.js の COL と合わせる
+const MCOLS = ['局ID', '局番号', '局名', '都道府県', '市区町村', '住所', '区分', '現状', '現状の日付', '昼休止', '移転歴', '旧局名', '今後の予定'];
+let mData = null;
+async function apiRaw(path, opt = {}) {
+  const base = (store.get(LS.api, '') || '').replace(/\/+$/, '');
+  if (!base) throw new Error('Worker のURLを設定してください');
+  const r = await fetch(base + path, { method: opt.method || 'GET', headers: { 'X-App-Key': store.get(LS.key, '') }, body: opt.body })
+    .catch(() => { throw new Error('Worker につながりません(URL・worker.js が新しいか確認してください)'); });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `エラー(${r.status})`);
+  return data;
+}
+$('#mFile').onchange = async () => {
+  const f = $('#mFile').files[0], out = $('#mOut');
+  mData = null; $('#mRun').disabled = true; out.textContent = '';
+  if (!f) return;
+  out.textContent = '確認中…';
+  try {
+    const rows = parseCSV(await readText(f)), head = rows[0].map(h => h.trim());
+    const ix = MCOLS.map(c => head.indexOf(c));
+    const lack = MCOLS.filter((c, i) => ix[i] < 0);
+    if (lack.length) throw new Error('列が足りません:' + lack.join('、'));
+    const list = rows.slice(1).map(r => ix.map(i => (r[i] ?? '').trim()));
+    const bad = list.filter(r => !r[0] || !/^\d{5}$/.test(r[1]) || !r[2]);
+    if (bad.length) throw new Error(`局ID・局番号(5桁)・局名が正しくない行が ${bad.length} 件あります。Excelで保存し直して、局番号の先頭の0が消えていませんか?\n` + bad.slice(0, 5).map(r => r.slice(0, 3).join(' ')).join('\n'));
+    if (new Set(list.map(r => r[0])).size !== list.length) throw new Error('同じ局IDの行が重なっています');
+    const { meta } = await apiRaw('/post/master?meta=1');
+    mData = list;
+    const diff = meta ? list.length - meta.count : 0;
+    out.innerHTML = esc(`局の数:${list.length.toLocaleString()}件\n今置いてあるもの:${meta ? `${meta.count.toLocaleString()}件(${fmtV(meta.v)} に送信)` : 'まだありません'}`) +
+      (meta && Math.abs(diff) > 200 ? '\n<span class="ng">' + esc(`件数が ${diff > 0 ? '+' : ''}${diff} 件と大きく変わります。ファイルが正しいか確かめてください。`) + '</span>' : '');
+    $('#mRun').disabled = false;
+  } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; }
+};
+// 20261220T034500Z → 2026/12/20 12:45(この端末の時刻)
+function fmtV(v) {
+  const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(v || '');
+  return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' }) : v;
+}
+$('#mRun').onclick = async () => {
+  if (!mData) return;
+  const out = $('#mOut');
+  $('#mRun').disabled = true; out.textContent = '送っています…';
+  try {
+    const v = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const body = await new Response(new Blob([JSON.stringify({ v, rows: mData })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    const r = await apiRaw(`/post/master?v=${v}&count=${mData.length}`, { method: 'PUT', body });
+    out.innerHTML = `<span class="ok">${esc(`${r.meta.count.toLocaleString()}件を送りました(${Math.round(r.meta.size / 1024)}KB)。`)}</span>`;
+    mData = null; $('#mFile').value = '';
+  } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; $('#mRun').disabled = false; }
+};
+
+// ---- 6. 訪問記録を書き出す ----
+$('#xRun').onclick = async () => {
+  const out = $('#xOut');
+  $('#xRun').disabled = true; out.textContent = '読み込み中…(1分ほどかかることがあります)';
+  try {
+    const all = (await fetchAll('post')).sort((a, b) => (a.no || 0) - (b.no || 0));
+    const q = v => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const fx = v => v == null ? '' : Number(v).toFixed(7);
+    const rows = [['通番', '訪問日', '訪問時の局名', '局ID', '都道府県', '緯度', '経度', 'メモ', '局番号']]
+      .concat(all.map(e => [e.no, e.date, e.name, e.oid, e.pref, fx(e.lat), fx(e.lon), e.note, e.code]));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
+    a.download = '01_訪問記録.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    out.innerHTML = `<span class="ok">${all.length.toLocaleString()}件を書き出しました。</span>`;
+  } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; }
+  $('#xRun').disabled = false;
 };
 </script>
 </body>

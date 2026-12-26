@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="郵便局ログ">
+<title>郵便局 | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  #f-code{font-size:26px;font-weight:700;letter-spacing:.18em;font-variant-numeric:tabular-nums;padding:8px 12px}
+  .office{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-input);padding:10px 12px;margin-bottom:10px}
+  .office.seen{border-left-color:var(--warn)}
+  .office .nm{font-size:17px;font-weight:700;line-height:1.4}
+  .office .ad{font-size:13px;color:var(--sub)}
+  .office .alert{color:var(--warn);font-weight:700;font-size:14px;margin-top:6px}
+  .pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .pill{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--accent-soft)}
+  .pill.warn{background:#fdecea;color:var(--warn)}
+  .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:8px 10px;margin-bottom:6px;cursor:pointer;color:var(--ink)}
+  .pick.on{border-color:var(--accent);background:var(--accent-soft)}
+  .pick small{display:block;color:var(--sub);font-size:12px}
+  details.more{border-top:1px solid var(--line);margin:4px 0 10px}
+  details.more>summary{cursor:pointer;font-size:13px;color:var(--accent);padding:8px 0}
+  .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+</style>
+</head>
+<body class="k-post">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>郵便局</h1>
+  <nav><a class="on" href="./">記録</a><a href="view.html">振り返り</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="banner" id="editBanner" hidden><span class="grow" id="editLabel">記録を編集中</span></div>
+
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="row2">
+      <div class="field" data-k="date"><label for="f-date">日付</label>
+        <input id="f-date" type="date" required>
+        <div class="hint" id="dateHint"></div></div>
+      <div class="field" data-k="code"><label for="f-code">局番号</label>
+        <input id="f-code" type="text" inputmode="numeric" placeholder="00000">
+        <div class="hint" id="codeHint"></div></div>
+    </div>
+
+    <div id="picks"></div>
+    <div class="office" id="office" hidden></div>
+
+    <div id="manual" hidden>
+      <div class="field" data-k="name"><label for="f-name">局名(訪問したときの名前)</label>
+        <input id="f-name"></div>
+      <div class="field" data-k="pref"><label for="f-pref">都道府県</label>
+        <select id="f-pref"></select></div>
+    </div>
+
+    <div class="field"><label for="f-note">備考</label>
+      <textarea id="f-note" maxlength="2000"></textarea></div>
+
+    <details class="more" id="more">
+      <summary>通番・位置</summary>
+      <div class="field"><label for="f-no">通番</label>
+        <input id="f-no" type="text" inputmode="numeric">
+        <div class="hint" id="noHint"></div></div>
+      <div class="field"><label for="f-pos">位置(緯度, 経度)</label>
+        <input id="f-pos" placeholder="35.6581, 139.7017">
+        <div class="hint" id="posHint"></div></div>
+    </details>
+
+    <div class="hint" id="saveHint"></div>
+    <div class="actions">
+      <button class="btn grow" id="save" type="submit">保存</button>
+      <button class="btn sub" id="cancel" type="button" hidden>新規に戻る</button>
+      <button class="btn danger" id="del" type="button" hidden>削除</button>
+    </div>
+  </form>
+
+  <section class="card">
+    <h2>局名・住所から探す</h2>
+    <input id="find" type="search" placeholder="例:千種 名古屋" enterkeyhint="search" aria-label="局名・住所から探す">
+    <div id="found" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>直近の記録 <span class="muted" id="count"></span></h2>
+    <ul class="list" id="recent"></ul>
+    <div class="foot"><span class="muted" id="status"></span></div>
+  </section>
+</main>
+
+<script src="../common.js"></script>
+<script src="post.js"></script>
+<script>
+'use strict';
+const inp = k => $('#f-' + k);
+let editId = null;
+let office = null;    // 選んでいる局(局マスタの1件)。手入力のときは null
+let geo = null;       // { id, job, done, hit } 選んだ局の位置を調べた結果
+let want = '';        // 局マスタが届くまで覚えておく局ID
+let masterMsg = '', masterBusy = true;
+
+$('#ic').innerHTML = ICON.post;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(reload);
+$('#f-pref').innerHTML = '<option value=""></option>' + PREFS.map(p => `<option>${p}</option>`).join('');
+
+const editing = () => Log.all.find(x => x.id === editId) || null;
+const maxNo = () => Log.all.reduce((m, e) => Math.max(m, e.no || 0), 0);
+const stateWarn = o => o.state !== '営業中';
+
+// ---- フォーム ----
+function readForm() {
+  const pos = parsePos(inp('pos').value);
+  return {
+    date: inp('date').value, no: plain(inp('no').value).replace(/\D/g, ''), code: toCode(inp('code').value),
+    name: inp('name').value.trim(), oid: office ? office.id : want, pref: inp('pref').value,
+    lat: pos ? pos.lat : null, lon: pos ? pos.lon : null, note: inp('note').value.trim(),
+  };
+}
+function fillForm(e) {
+  for (const k of ['date', 'no', 'code', 'name', 'pref', 'note']) inp(k).value = e[k] == null ? '' : String(e[k]);
+  inp('pos').value = posText(e);
+  want = e.oid || '';
+  office = Master.byId.get(want) || null;
+  geo = null;
+  refresh();
+}
+function newForm(date) {
+  editId = null;
+  $('#more').open = false;
+  fillForm({ date: date || today() });
+  setMode();
+}
+
+// 局を決める(null なら手入力)。局名・都道府県・位置はここで入れ直す
+function choose(o) {
+  office = o; want = '';
+  inp('name').value = o ? o.name : '';
+  inp('pref').value = o ? o.pref : '';
+  inp('pos').value = '';
+  geo = null;
+  if (o) {
+    inp('code').value = o.code;
+    if (!visitOf(o, editId)) locate(o);
+  }
+  refresh();
+}
+// 位置は、局が決まった時点で調べ始める(保存を待たせないため)
+function locate(o) {
+  const g = geo = { id: o.id, done: false, hit: null };
+  g.job = geocode(o).then(hit => {
+    g.done = true; g.hit = hit;
+    if (geo !== g) return;
+    if (hit && !inp('pos').value.trim()) inp('pos').value = posText(hit);
+    refresh();
+  });
+}
+
+function onCode() {
+  const c = toCode(inp('code').value);
+  if (inp('code').value !== c) inp('code').value = c;
+  if (office && office.code === c) return refresh();
+  const L = c.length === 5 ? Master.byCode.get(c) || [] : [];
+  choose(L.length === 1 || L.filter(o => o.state === '営業中').length === 1 ? L[0] : null);
+}
+inp('code').addEventListener('input', ev => { if (!ev.isComposing) onCode(); });
+inp('code').addEventListener('compositionend', onCode);
+['date', 'no', 'name', 'pref', 'note', 'pos'].forEach(k => inp(k).addEventListener('input', refresh));
+
+$('#form').addEventListener('keydown', ev => {
+  // 変換中の Enter では保存しない
+  if (ev.key === 'Enter' && ev.isComposing) ev.preventDefault();
+});
+
+// ---- 表示の更新 ----
+function officeHTML(o) {
+  const v = visitOf(o, editId), pills = [];
+  pills.push(`<span class="pill${stateWarn(o) ? ' warn' : ''}">${esc(o.state)}${o.stateDate && stateWarn(o) ? ' ' + esc(o.stateDate) : ''}</span>`);
+  if (o.type !== '郵便局') pills.push(`<span class="pill">${esc(o.type)}</span>`);
+  if (o.lunch) pills.push(`<span class="pill">昼休み ${esc(o.lunch)}</span>`);
+  if (o.plan) pills.push(`<span class="pill warn">${esc(planText(o))}</span>`);
+  return `<div class="nm">${esc(o.name)}</div><div class="ad">${esc(o.code)}・${esc(o.addr)}</div><div class="pills">${pills.join('')}</div>` +
+    (v ? `<div class="alert">訪問済みです(${v.no ? '#' + v.no + '・' : ''}${esc(v.date)})</div>` : '');
+}
+
+function problem(e) { // 保存できない理由(なければ '')
+  if (!e.date) return '日付を入れてください';
+  if (!e.code && !e.name) return '局番号を入れてください';
+  if (e.code && e.code.length < 5) return `局番号は5桁です(あと${5 - e.code.length}桁)`;
+  if (!office && e.code && !editId && (Master.byCode.get(e.code) || []).length > 1 && !e.name) return '上から局を選んでください';
+  if (!e.name) return '局名を入れてください';
+  if (inp('pos').value.trim() && e.lat == null) return '位置は「緯度, 経度」の形で入れてください';
+  return '';
+}
+
+function refresh() {
+  const e = readForm(), full = e.code.length === 5;
+  const L = full ? Master.byCode.get(e.code) || [] : [];
+
+  // 同じ番号の局がいくつかあるとき
+  $('#picks').innerHTML = L.length > 1 ? `<p class="muted" style="margin:0 0 6px">この番号の局は${L.length}つあります</p>` + L.map(o =>
+    `<button type="button" class="pick${office === o ? ' on' : ''}" data-oid="${esc(o.id)}">${esc(o.name)}${stateWarn(o) ? `(${esc(o.state)})` : ''}<small>${esc(o.addr)}</small></button>`).join('') : '';
+
+  const box = $('#office');
+  box.hidden = !office;
+  if (office) {
+    box.innerHTML = officeHTML(office);
+    box.classList.toggle('seen', !!visitOf(office, editId));
+  }
+  // 局名を手で直せるのは、局マスタにない番号のときと、編集のとき
+  $('#manual').hidden = !(editId || (full && !L.length && !masterBusy) || (!office && e.name));
+
+  const ch = $('#codeHint');
+  ch.className = 'hint'; ch.textContent = '';
+  if (!Master.list.length) ch.textContent = masterBusy ? '局マスタを読み込み中…' : full ? '局マスタがないので、局名を入れてください' : masterMsg;
+  else if (full && !L.length) { ch.textContent = '局マスタにない番号です。局名を入れれば保存できます'; ch.className = 'hint warn'; }
+
+  const n = Log.all.filter(x => x.date === e.date && x.id !== editId).length;
+  $('#dateHint').textContent = n ? `この日 ${n}局` : '';
+
+  const dup = e.no && Log.all.some(x => x.id !== editId && String(x.no) === e.no);
+  inp('no').placeholder = editId ? '' : `次は #${maxNo() + 1}`;
+  $('#noHint').textContent = dup ? `#${e.no} はほかの記録でも使っています` : editId ? '' : '空なら自動で振る';
+  $('#noHint').className = 'hint' + (dup ? ' warn' : '');
+
+  const ph = $('#posHint');
+  ph.className = 'hint';
+  if (geo && !geo.done) ph.textContent = '住所から調べています…';
+  else if (geo && !geo.hit && !inp('pos').value) ph.textContent = '住所からは分かりませんでした。空のまま保存できます(地図アプリの緯度・経度を貼り付けてもかまいません)';
+  else if (geo && geo.hit && posText(geo.hit) === inp('pos').value) ph.textContent = geo.hit.rough ? '町名までしか分からず、おおよその位置です(数kmずれることがあります)' : '住所から入れました';
+  else ph.textContent = '';
+  if (geo && geo.hit && geo.hit.rough) ph.className = 'hint warn';
+
+  const p = problem(e), sh = $('#saveHint');
+  sh.textContent = (e.code || e.name) ? p : '';
+  sh.className = 'hint' + (p ? ' warn' : '');
+  $('#save').disabled = !!p;
+
+  store.set(KEY.draft, { id: editId, e });
+}
+$('#picks').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-oid]');
+  if (b) choose(Master.byId.get(b.dataset.oid));
+});
+
+function setMode() {
+  const ed = !!editId;
+  for (const id of ['editBanner', 'cancel', 'del']) $('#' + id).hidden = !ed;
+  $('#save').textContent = ed ? '更新' : '保存';
+  if (ed) { const e = editing(); $('#editLabel').textContent = e && e.no ? `#${e.no} を編集中` : '記録を編集中'; }
+  refresh();
+}
+
+// ---- 局名・住所から探す ----
+let findTimer;
+function renderFound() {
+  const words = plain($('#find').value).split(/\s+/).filter(Boolean);
+  if (!words.length) { $('#found').innerHTML = ''; return; }
+  if (!Master.list.length) { $('#found').innerHTML = `<p class="muted">${esc(masterMsg || '局マスタを読み込み中…')}</p>`; return; }
+  const hit = [];
+  for (const o of Master.list) {
+    const name = plain(o.name), t = o.t || (o.t = name + ' ' + plain(o.addr) + ' ' + o.code + ' ' + plain(o.old));
+    if (words.every(w => t.includes(w))) hit.push([name.startsWith(words[0]) ? 0 : name.includes(words[0]) ? 1 : 2, o]);
+  }
+  hit.sort((a, b) => a[0] - b[0]);
+  $('#found').innerHTML = hit.slice(0, 15).map(([, o]) => {
+    const v = visitOf(o);
+    return `<button type="button" class="pick" data-oid="${esc(o.id)}">${esc(o.name)}${stateWarn(o) ? `(${esc(o.state)})` : ''}${v ? ` <span class="pill">訪問済み${v.no ? ' #' + v.no : ''}</span>` : ''}<small>${esc(o.code)}・${esc(o.addr)}</small></button>`;
+  }).join('') + (hit.length > 15 ? `<p class="muted">ほか ${(hit.length - 15).toLocaleString()} 局。言葉を足すと絞れます</p>` : hit.length ? '' : '<p class="muted">見つかりません</p>');
+}
+$('#find').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(renderFound, 200); });
+$('#found').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-oid]');
+  if (!b) return;
+  choose(Master.byId.get(b.dataset.oid));
+  $('#find').value = ''; $('#found').innerHTML = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+// ---- 直近の記録 ----
+function renderRecent() {
+  const L = Log.all.slice(0, 20);
+  $('#count').textContent = Log.all.length ? `(全${Log.all.length.toLocaleString()}局)` : '';
+  $('#recent').innerHTML = L.length ? L.map(e => {
+    const d = dayInfo(e.date);
+    return `<li data-id="${esc(e.id)}">
+      <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+        <span class="d">${esc(d.y)}/${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>
+        <span class="main">${esc(e.name)}</span><span class="muted">${esc(e.code)}</span></div>
+      <div class="l2">${esc([e.pref, e.note].filter(Boolean).join(' · '))}</div>
+      ${e.lat == null ? '<div class="miss">位置が空</div>' : ''}</li>`;
+  }).join('') : '<li class="muted">まだ記録がありません</li>';
+}
+$('#recent').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  const e = li && Log.all.find(x => x.id === li.dataset.id);
+  if (e) startEdit(e);
+});
+function startEdit(e) {
+  editId = e.id;
+  fillForm(e);
+  $('#more').open = true;
+  setMode();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---- 保存・削除 ----
+let saving = false;
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (saving || problem(readForm())) return;
+  const v = office && visitOf(office, editId);
+  if (v && !confirm(`${office.name} は訪問済みです(${v.no ? '#' + v.no + '・' : ''}${v.date})。\nそれでも保存しますか?`)) return;
+  saving = true; $('#save').disabled = true; $('#save').textContent = '保存中…';
+  let ok = false;
+  try {
+    if (geo && !geo.done) await geo.job;
+    const e = readForm();
+    const path = '/post/entries' + (editId ? '/' + editId : '');
+    const saved = (await api(path, { method: editId ? 'PATCH' : 'POST', body: e })).entry;
+    toast(`#${saved.no} ${saved.name} を${editId ? '更新' : '保存'}しました`);
+    Log.upsert(saved);
+    ok = true;
+    newForm(editId ? today() : e.date); // 続けて入れられるように、日付は残す
+    renderRecent();
+    inp('code').focus({ preventScroll: true });
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    saving = false;
+    if (!ok) setMode();
+  }
+});
+$('#cancel').onclick = () => newForm();
+$('#del').onclick = async () => {
+  const e = editing(), id = editId;
+  if (!confirm(`${e ? `#${e.no} ${e.name}` : 'この記録'} を削除しますか?\n(Notionのゴミ箱に移ります。約30日は元に戻せます)`)) return;
+  try {
+    await api('/post/entries/' + id, { method: 'DELETE' });
+    Log.remove(id);
+    toast('削除しました');
+    newForm(); renderRecent();
+  } catch (err) { toast(err.message, true); }
+};
+
+// ---- 読み込み ----
+function masterReady() {
+  masterBusy = false; masterMsg = '';
+  // 局マスタが届く前に入れていた番号や、下書きに、局をあてる
+  if (want || office) {
+    office = Master.byId.get(office ? office.id : want) || null;
+    if (office && !editId && !geo && !inp('pos').value.trim() && !visitOf(office)) locate(office);
+    refresh();
+  } else if (!editId && !inp('name').value && inp('code').value) onCode();
+  else refresh();
+}
+async function reload() {
+  const st = $('#status');
+  st.textContent = '最新の記録を確認中…';
+  const jobs = [
+    Master.update().then(ch => { if (ch) masterReady(); }).catch(e => {
+      if (!Master.list.length) { masterBusy = false; masterMsg = e.message; refresh(); }
+      throw e;
+    }),
+    Log.sync({ onProgress: n => { st.textContent = `記録を読み込み中…(${n}件)`; } }).then(() => { renderRecent(); refresh(); }),
+  ];
+  const bad = (await Promise.allSettled(jobs)).find(r => r.status === 'rejected');
+  st.textContent = bad ? '最新を確認できませんでした(保存してある記録を表示しています)' : '';
+  if (bad) toast(bad.reason.message, true);
+}
+
+async function init() {
+  const dr = store.get(KEY.draft, null);
+  const keep = dr && dr.e && (dr.id ? Log.all.some(x => x.id === dr.id) : dr.e.code || dr.e.name || dr.e.note);
+  const ready = Master.loadSaved();
+  if (keep) { editId = dr.id || null; fillForm(dr.e); if (editId) $('#more').open = true; setMode(); } else newForm();
+  renderRecent();
+  if (await ready) masterReady();
+
+  const q = new URLSearchParams(location.search).get('edit');
+  if (q) {
+    history.replaceState(null, '', location.pathname);
+    const hit = Log.all.find(x => x.id === q);
+    if (hit) startEdit(hit);
+  }
+  if (needsSetup()) { openSettings(reload); return; }
+  reload();
+}
+init();
+</script>
+</body>
+</html>
