@@ -59,13 +59,35 @@
   .ycard .row{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:2px 0 6px}
   .ycard .row b{font-size:16px}
   .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+  .ofil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+  .ofil select{width:8.5em}
+  .ochips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .osum{font-size:14px;margin:0 2px 8px}
+  .osum b{font-size:17px;font-variant-numeric:tabular-nums}
+  .grp .jis{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;margin-right:6px}
+  .grp b.full{color:var(--accent)}
+  table.of{width:100%;border-collapse:collapse;font-size:13px;margin:0 0 10px}
+  table.of td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}
+  table.of tr{cursor:pointer}
+  table.of tr:active{background:var(--accent-soft)}
+  .of .cd{font-variant-numeric:tabular-nums;color:var(--sub);white-space:nowrap;width:3.6em}
+  .of .onm{font-weight:700}
+  .of .ad{display:block;font-weight:400;color:var(--sub);font-size:12px}
+  .of .vs{white-space:nowrap;text-align:right;width:6.5em}
+  .of tr.v .onm{color:var(--accent)}
+  .of tr.c td,.of tr.n td{color:var(--sub)}
+  .mark{display:inline-block;font-size:11px;border-radius:999px;padding:0 7px;background:var(--accent-soft);color:var(--ink);margin:2px 4px 0 0;font-weight:400}
+  .mark.warn{background:#fdecea;color:var(--warn)}
+  .mark.v{background:var(--accent);color:#fff}
+  .maplink{display:inline-block;font-size:13px;font-weight:700;margin:2px 0 6px;white-space:nowrap}
   @media (min-width:600px){ .stats{grid-template-columns:repeat(6,1fr)} .stat.wide{grid-column:span 6} }
 </style>
 </head>
 <body class="k-post">
 <header class="top"><div class="in">
   <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>郵便局</h1>
-  <nav class="n3"><a href="./">記録</a><a class="on" href="view.html">振り返り</a><a href="offices.html">局一覧</a></nav>
+  <nav class="n3"><a href="./">記録</a><a class="on" href="view.html">振り返り</a><a href="map.html">地図</a></nav>
   <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
 </div></header>
 
@@ -85,8 +107,8 @@
 <script src="post.js"></script>
 <script>
 'use strict';
-const TABS = [['list', '一覧'], ['pref', '都道府県'], ['year', '年ごと'], ['after', '局のその後'], ['day', '1日の記録'], ['mile', '節目']];
-let tab = store.get(KEY.tab, 'list');
+const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['year', '年ごと'], ['after', '局のその後'], ['day', '1日の記録'], ['mile', '節目']];
+let tab = new URLSearchParams(location.search).get('tab') || store.get(KEY.tab, 'list');
 if (!TABS.some(t => t[0] === tab)) tab = 'list';
 const openKeys = new Set();
 
@@ -287,6 +309,66 @@ $('#tabs').addEventListener('click', ev => {
   store.set(KEY.tab, tab);
   renderTabs(); render();
 });
+// ---- 局一覧(局マスタを市区町村ごとに) ----
+// 訪問済みかどうかは、記録の局IDで判定。局IDがない記録は局番号で判定
+const OKEY = LS.k(KIND, 'officesView'), ov = store.get(OKEY, {});
+let opref = ov.pref || '';
+const OKINDS = [['u', '未訪問'], ['v', '訪問済み'], ['c', '一時閉鎖中'], ['n', '対象外']];
+const oshown = new Set(ov.shown || ['u', 'v']);
+const osave = () => store.set(OKEY, { pref: opref, shown: [...oshown] });
+let orows = null;
+function obuild() {
+  const byOid = new Map(), byCode = new Map();
+  for (const e of Log.all) { if (e.oid) byOid.set(e.oid, e); else if (e.code) byCode.set(e.code, e); }
+  orows = [];
+  for (const o of Master.list) {
+    const e = byOid.get(o.id) || (o.code && byCode.get(o.code)) || null;
+    if (!e && o.state === '廃止') continue;
+    orows.push({ o, e, k: e ? 'v' : o.state !== '営業中' ? 'c' : isTarget(o) ? 'u' : 'n' });
+  }
+  orows.sort((a, b) => (a.o.code || '99999').localeCompare(b.o.code || '99999') || a.o.name.localeCompare(b.o.name));
+}
+function orowHTML(r) {
+  const o = r.o, e = r.e, m = [];
+  if (outReason(o)) m.push(`<span class="mark warn">${esc(outReason(o))}</span>`);
+  if (o.state !== '営業中') m.push(`<span class="mark warn">${esc(o.state)}${o.stateDate ? ' ' + esc(o.stateDate) : ''}</span>`);
+  if (o.type !== '郵便局') m.push(`<span class="mark">${esc(o.type === '簡易郵便局' ? '簡易' : o.type)}</span>`);
+  if (o.lunch) m.push(`<span class="mark">昼休み ${esc(o.lunch)}</span>`);
+  if (o.plan) m.push(`<span class="mark warn">${esc(planText(o))}</span>`);
+  const vs = e ? `<span class="mark v">訪問済み</span><br>${e.no ? '#' + e.no + ' ' : ''}${esc(e.date.slice(2).replace(/-/g, '/'))}` : '';
+  return `<tr class="${r.k}" data-oid="${esc(o.id)}"${e ? ` data-id="${esc(e.id)}"` : ''}>
+    <td class="cd">${esc(o.code || '—')}</td>
+    <td><span class="onm">${esc(o.name)}</span>${e && e.name && e.name !== o.name ? `<span class="ad">訪問時:${esc(e.name)}</span>` : ''}<span class="ad">${esc(o.addr.replace(o.pref + o.town, '') || '住所不明')}</span>${m.join('')}</td>
+    <td class="vs">${vs}</td></tr>`;
+}
+const otable = L => L.length ? `<table class="of">${L.map(orowHTML).join('')}</table>` : '<p class="empty">表示する局がありません</p>';
+R.office = () => {
+  if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
+  if (!orows) obuild();
+  if (!PREFS.includes(opref)) opref = (Log.all[0] && Log.all[0].pref) || '東京都';
+  const head = `<div class="ofil"><select id="opref" aria-label="都道府県">${PREFS.map(p => `<option${p === opref ? ' selected' : ''}>${p}</option>`).join('')}</select>
+    <div class="ochips">${OKINDS.map(([k, n]) => `<button type="button" class="chip${oshown.has(k) ? ' on' : ''}" data-ok="${k}">${n}</button>`).join('')}</div></div>`;
+  // 上の絞り込み欄に言葉があれば、全国から局を探す
+  const words = plain($('#q').value).split(/\s+/).filter(Boolean);
+  if (words.length) {
+    const hit = orows.filter(r => oshown.has(r.k) && words.every(w => (r.o.t || (r.o.t = plain([r.o.name, r.o.addr, r.o.code, r.o.old, r.e ? r.e.name : ''].join(' ')))).includes(w)));
+    return head + `<div class="osum">全国で <b>${nf(hit.length)}</b> 局(上の絞り込み欄の言葉で探しています)</div>` + otable(hit.slice(0, 300)) + (hit.length > 300 ? `<p class="empty">ほか ${nf(hit.length - 300)} 局。言葉を足すと絞れます</p>` : '');
+  }
+  const R0 = orows.filter(r => r.o.pref === opref), live = R0.filter(r => isTarget(r.o)), lv = live.filter(r => r.e).length;
+  const sum = `<div class="osum">${esc(opref)}:対象 <b>${nf(live.length)}</b> 局のうち 訪問済み <b>${nf(lv)}</b> 局(${live.length ? (lv / live.length * 100).toFixed(1) : 0}%)` +
+    `<span class="muted">・未訪問 ${nf(live.length - lv)} 局・一時閉鎖中 ${nf(R0.filter(r => r.k === 'c').length)} 局${R0.some(r => r.k === 'n') ? `・対象外 ${nf(R0.filter(r => r.k === 'n').length)} 局` : ''}</span>` +
+    ` <a class="maplink" href="map.html?pref=${encodeURIComponent(opref)}">地図で見る</a></div>`;
+  // 市区町村ごと(市区町村コードの順。中の局は局番号の順)
+  const G = new Map();
+  for (const r of R0) { const t = r.o.town || '(市区町村不明)'; if (!G.has(t)) G.set(t, []); G.get(t).push(r); }
+  return head + sum + [...G].sort((a, b) => a[1][0].o.ord - b[1][0].o.ord).map(([t, L]) => {
+    const lt = L.filter(r => isTarget(r.o)), a = lt.filter(r => r.e).length, b = lt.length, full = b && a === b, nc = L.filter(r => r.k === 'c').length;
+    return grp(opref + '|' + t, `${L[0].o.jis ? `<span class="jis">${esc(L[0].o.jis)}</span>` : ''}${esc(t)}<small>未訪問 ${b - a} 局${nc ? `・一時閉鎖中 ${nc} 局` : ''}</small>${bar(a, b)}`,
+      `${full ? '<b class="full">全局訪問</b> ' : ''}${a} / ${b}`,
+      () => (L[0].o.jis ? `<a class="maplink" href="map.html?jis=${encodeURIComponent(L[0].o.jis)}">この市区町村を地図で見る</a>` : '') + otable(L.filter(r => oshown.has(r.k))));
+  }).join('');
+};
+
 function render() {
   const L = filtered();
   renderStats(L);
@@ -305,7 +387,19 @@ $('#panel').addEventListener('toggle', ev => {
 }, true);
 $('#panel').addEventListener('click', ev => {
   const li = ev.target.closest('li[data-id]');
-  if (li) goEdit(li.dataset.id);
+  if (li) return goEdit(li.dataset.id);
+  // 局一覧:訪問済みは記録を開く、未訪問はその局で記録を始める(どちらも確かめてから)
+  const tr = ev.target.closest('tr[data-oid]');
+  if (tr) {
+    if (tr.dataset.id) goEdit(tr.dataset.id);
+    else if ((tr.classList.contains('u') || tr.classList.contains('n')) && confirm('この局の訪問を記録しますか?')) location.href = 'index.html?oid=' + encodeURIComponent(tr.dataset.oid);
+    return;
+  }
+  const ch = ev.target.closest('[data-ok]');
+  if (ch) { const k = ch.dataset.ok; oshown.has(k) ? oshown.delete(k) : oshown.add(k); osave(); render(); }
+});
+$('#panel').addEventListener('change', ev => {
+  if (ev.target.id === 'opref') { opref = ev.target.value; osave(); render(); }
 });
 let qTimer;
 $('#q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(render, 250); });
@@ -313,6 +407,7 @@ $('#year').addEventListener('change', render);
 
 function renderAll() {
   info = new Map();
+  orows = null;
   countOpen();
   const cur = $('#year').value, ys = [...new Set(Log.all.map(e => (e.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
   $('#year').innerHTML = '<option value="">すべての年</option>' + ys.map(y => `<option value="${y}">${y}年</option>`).join('');

@@ -21,6 +21,7 @@
   .log .h b{font-size:18px;flex:1}
   .log .h .n{font-size:22px;font-weight:700;color:var(--c);font-variant-numeric:tabular-nums}
   .log .h .n small{font-size:13px;font-weight:500;margin-left:2px}
+  .log .h .n small:first-child{margin:0 4px 0 0;color:var(--sub)}
   .log .s{font-size:13px;color:var(--sub);margin:4px 0 0 40px}
   .log .links{display:flex;gap:8px;margin:10px 0 0 40px}
   .log .links a{font-size:14px;text-decoration:none;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:4px 14px}
@@ -53,19 +54,21 @@ const LOGS = [
   { kind: 'bus', name: 'バス', unit: '回', color: '#14513d', cache: 'log.bus.all',
     links: [['記録', 'bus/'], ['振り返り', 'bus/view.html']] },
   { kind: 'post', name: '郵便局', unit: '局', color: '#8f4a1f', cache: 'log.post.all',
-    links: [['記録', 'post/'], ['振り返り', 'post/view.html']] },
+    links: [['記録', 'post/'], ['振り返り', 'post/view.html'], ['地図', 'post/map.html']] },
 ];
 
 function render() {
   $('#main').innerHTML = LOGS.map(g => {
     const list = store.get(g.cache, null);
-    const n = Array.isArray(list) ? list.length : null;
+    // 件数は今年の分だけ(ログによって記録を始めた年が違うので、通算は比べにくい)
+    const y = today().slice(0, 4);
+    const n = Array.isArray(list) ? list.filter(e => (e.date || '').startsWith(y)).length : null;
     const last = Array.isArray(list) ? list.map(e => e.date || '').filter(Boolean).sort().pop() : '';
     const sub = g.soon ? g.soon
       : n === null ? 'まだこの端末で開いていません'
       : `最後の記録 ${last ? last.replace(/-/g, '/') : 'なし'}${g.note ? '・' + g.note : ''}`;
     return `<section class="card log${g.soon ? ' soon' : ''}" style="--c:${g.color}">
-      <div class="h">${ICON[g.kind]}<b>${esc(g.name)}</b>${n !== null ? `<span class="n">${n.toLocaleString('ja-JP')}<small>${g.unit}</small></span>` : ''}</div>
+      <div class="h">${ICON[g.kind]}<b>${esc(g.name)}</b>${n !== null ? `<span class="n"><small>${y}年</small>${n.toLocaleString('ja-JP')}<small>${g.unit}</small></span>` : ''}</div>
       <div class="s">${esc(sub)}</div>
       ${g.links.length ? `<div class="links">${g.links.map(([l, h], i) => `<a class="${i === 0 ? 'main' : ''}" href="${h}">${l}</a>`).join('')}</div>` : ''}
     </section>`;
