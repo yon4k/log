@@ -190,6 +190,7 @@ async function applyFull() {
   if (!ready) return;
   map.setLayoutProperty('full', 'visibility', showFull ? 'visible' : 'none');
   map.setLayoutProperty('full-l', 'visibility', showFull ? 'visible' : 'none');
+  map.setLayoutProperty('full-n', 'visibility', showFull ? 'visible' : 'none');
   saveView();
   if (!showFull || !P.length) return;
   const J = fullTowns().sort(), key = J.join();
@@ -198,7 +199,10 @@ async function applyFull() {
   try {
     // 必要な県の境界ファイルだけ読む
     const fs = (await Promise.all(J.map(j => boundary(j).catch(() => null)))).filter(Boolean);
-    if (fullMade === key) map.getSource('full').setData({ type: 'FeatureCollection', features: fs });
+    if (fullMade !== key) return;
+    map.getSource('full').setData({ type: 'FeatureCollection', features: fs });
+    map.getSource('full-n').setData({ type: 'FeatureCollection', features: fs.filter(f => f.properties.lp).map(f => ({ type: 'Feature',
+      properties: { n: f.properties.n.replace(/^.+?市(?=.+区$)/, ''), s: -Math.abs(f.geometry.coordinates.reduce((a, p) => a + p[0].length, 0)) }, geometry: { type: 'Point', coordinates: f.properties.lp } })) });
   } catch { fullMade = ''; }
 }
 
@@ -226,6 +230,7 @@ function initMap() {
     // 全局訪問の市区町村を赤く塗る(行政界は国土数値情報を簡略にしたもの)
     map.addSource('full', { type: 'geojson', data: EMPTY, attribution: '行政界:国土数値情報(行政区域)を加工' });
     map.addLayer({ id: 'full', type: 'fill', source: 'full', paint: { 'fill-color': RED, 'fill-opacity': .2, 'fill-antialias': false } });
+    map.addSource('full-n', { type: 'geojson', data: EMPTY });
     map.addLayer({ id: 'full-l', type: 'line', source: 'full', paint: { 'line-color': RED, 'line-opacity': .45, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, .5, 10, 1.2] } });
     // 市区町村で絞ったとき:外側を白く薄くし、境界を太線で囲む(行政界は国土数値情報を簡略にしたもの)
     map.addSource('fmask', { type: 'geojson', data: EMPTY });
@@ -242,11 +247,13 @@ function initMap() {
     }
     // 訪問済みの番号と、未訪問の局名。文字は端末の文字で絵にして使う(地図用の文字データを読まなくてよいように)
     map.addLayer({ id: 'num', type: 'symbol', source: 'pts', minzoom: NUMZ, filter: ['all', ['in', ['get', 'k'], ['literal', ['v', 'x']]], ['>', ['get', 'no'], 0]],
-      // 数字が点のかわりなので、重なっても省かずに全部出す(新しい番号を上に)
-      layout: { 'icon-image': ['concat', 'n:', ['get', 'k'], ':', ['to-string', ['get', 'no']]], 'symbol-sort-key': ['get', 'no'],
-        'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      // 点のすぐ上に浮かせる。重なる番号は省く(点は必ず出ている)。新しい番号を優先
+      layout: { 'icon-image': ['concat', 'n:', ['get', 'k'], ':', ['to-string', ['get', 'no']]], 'symbol-sort-key': ['-', 0, ['get', 'no']],
+        'icon-anchor': 'bottom', 'icon-offset': ['interpolate', ['linear'], ['zoom'], 9, ['literal', [0, -2]], 14, ['literal', [0, -5]]] } });
     map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 11, filter: ['==', ['get', 'k'], 'u'],
       layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['interpolate', ['linear'], ['zoom'], 11, ['literal', [6, 0]], 14, ['literal', [9, 0]]] } });
+    // 全局訪問の市区町村名(1市区町村に1つ。境界の内側の点に置く)。いちばん上に、必ず出す
+    map.addLayer({ id: 'full-n', type: 'symbol', source: 'full-n', minzoom: 7, layout: { 'icon-image': ['concat', 't:', ['get', 'n']], 'symbol-sort-key': ['get', 's'], 'icon-allow-overlap': true } });
     ready = true;
     applyShown(); applyBg(); applyFocus(); applyFull(); if (!AIM.jis && focus) setFocus(focus.j); aim(); renderCount();
   });
@@ -272,7 +279,6 @@ function applyShown() {
   if (!ready) return;
   for (const kd of KINDS) map.setLayoutProperty('pt-' + kd.k, 'visibility', shown.has(kd.k) ? 'visible' : 'none');
   map.setLayoutProperty('num', 'visibility', extra.has('num') && shown.has('v') ? 'visible' : 'none');
-  applyFocus();
   map.setLayoutProperty('lab', 'visibility', extra.has('lab') && shown.has('u') ? 'visible' : 'none');
 }
 // 背景の濃さ
@@ -292,6 +298,14 @@ function makeImage(id) {
     g.font = NUMF; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 3.5 * dpr; g.strokeStyle = '#fff'; g.strokeText(no, c.width / 2, c.height / 2 + .5 * dpr);
     g.fillStyle = k === 'x' ? '#d9675f' : RED; g.fillText(no, c.width / 2, c.height / 2 + .5 * dpr);
+  } else if (id.startsWith('t:')) {
+    // 全局訪問の市区町村名:赤の太字に白い縁取り
+    const s = id.slice(2), fs = 13 * dpr, F2 = `800 ${fs}px ${FONT}`;
+    g.font = F2;
+    c.width = Math.ceil(g.measureText(s).width) + 8 * dpr; c.height = fs + 8 * dpr;
+    g.font = F2; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 4 * dpr; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(s, c.width / 2, c.height / 2);
+    g.fillStyle = '#a3130d'; g.fillText(s, c.width / 2, c.height / 2);
   } else if (id.startsWith('l:')) {
     const s = id.slice(2), fs = 11 * dpr;
     g.font = `500 ${fs}px ${FONT}`;
@@ -357,12 +371,7 @@ function applyFocus() {
   if (!focus) { map.getSource('fmask').setData(EMPTY); map.getSource('fline').setData(EMPTY); }
   // ほかの市区町村の局は薄くする
   const op = focus ? ['case', ['==', ['get', 'j'], focus.j], 1, .25] : 1;
-  // 訪問済みの番号を出しているところ(ズーム9以上)では、点は描かず数字だけにする
-  const numOn = extra.has('num') && shown.has('v');
-  for (const kd of KINDS) {
-    const o = numOn && (kd.k === 'v' || kd.k === 'x') ? ['step', ['zoom'], op, NUMZ, ['case', ['>', ['get', 'no'], 0], 0, op]] : op;
-    map.setPaintProperty('pt-' + kd.k, 'circle-opacity', o); map.setPaintProperty('pt-' + kd.k, 'circle-stroke-opacity', o);
-  }
+  for (const kd of KINDS) { map.setPaintProperty('pt-' + kd.k, 'circle-opacity', op); map.setPaintProperty('pt-' + kd.k, 'circle-stroke-opacity', op); }
   map.setPaintProperty('num', 'icon-opacity', op);
   map.setPaintProperty('lab', 'icon-opacity', focus ? ['case', ['==', ['get', 'j'], focus.j], 1, 0] : 1);
 }

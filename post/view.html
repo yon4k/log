@@ -88,6 +88,10 @@
   .fullhead b{font-size:26px;color:var(--accent);margin-right:2px}
   .fullhead small{color:var(--sub);margin-left:4px}
   table.of.full .cd{width:3.2em}
+  table.of.full.fy .cd{width:5.2em}
+  .sortbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+  .sortbar>span{font-size:12px;color:var(--sub);margin-right:2px}
+  .sortbar .chip{font-size:13px;padding:4px 10px}
   .ghead .jis{font-size:12px;color:var(--sub);margin-right:6px}
   .ghead .maplink{font-size:12px}
 </style>
@@ -228,10 +232,30 @@ R.list = L => {
   return G.map(([y, X], i) => grp(y, esc(y) + (/^\d/.test(y) ? '年' : ''), `${nf(X.length)}局`, () => monthsHTML(X), i === 0)).join('');
 };
 
+// ---- 並べ替え(同じボタンをもう一度押すと、昇順・降順が入れ替わる) ----
+const SORTKEY = LS.k(KIND, 'viewSort');
+const sorts = store.get(SORTKEY, {});
+// opts: [[キー, 名前, 初めの向き(1=昇順, -1=降順)], ...]
+function sortState(tabk, opts) {
+  const s = sorts[tabk];
+  return s && opts.some(o => o[0] === s.k) ? s : { k: opts[0][0], d: opts[0][2] };
+}
+function sortBar(tabk, opts) {
+  const s = sortState(tabk, opts);
+  return `<div class="sortbar"><span>並べ替え</span>${opts.map(([k, n]) => `<button type="button" class="chip${s.k === k ? ' on' : ''}" data-sort="${tabk}" data-sk="${k}">${n}${s.k === k ? (s.d > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div>`;
+}
+const PREF_SORT = [['code', '県番号', 1], ['n', '訪問局数', -1], ['rate', '訪問率', -1]];
+const FULL_SORT = [['date', '達成日(年ごと)', -1], ['jis', '市区町村コード', 1]];
+
 R.pref = L => {
-  const G = groupBy(L, e => e.pref);
-  return PREFS.filter(p => G.has(p) || !narrowed()).map(p => {
+  const G = groupBy(L, e => e.pref), s = sortState('pref', PREF_SORT);
+  const P = PREFS.filter(p => G.has(p) || !narrowed()).map((p, i) => {
     const X = G.get(p) || [], n = X.filter(alive).length, d = open.pref.get(p) || 0;
+    return { p, i, X, n, d, r: d ? n / d : 0 };
+  });
+  const val = x => s.k === 'n' ? x.X.length : s.k === 'rate' ? x.r : x.i;
+  P.sort((a, b) => (val(a) - val(b)) * s.d || a.i - b.i);
+  return (P.length ? sortBar('pref', PREF_SORT) : '') + P.map(({ p, X, n, d }) => {
     const rate = d ? `<small>${pct(n, d)}(対象 ${nf(d)} 局のうち ${nf(n)} 局)</small>` : '';
     return grp(p, `${esc(p)}${rate}${bar(n, d)}`, `${nf(X.length)}局`, () => {
       const T = groupBy(X, e => inf(e).town), rows = [];
@@ -386,9 +410,17 @@ R.full = () => {
   const F = fullList();
   const head = `<div class="fullhead"><b>${nf(F.done.length)}</b> / ${nf(F.towns)} 市区町村<small>(${pct(F.done.length, F.towns)})</small></div>`;
   if (!F.done.length) return head + '<p class="empty">まだありません</p>';
-  const Y = [...groupBy(F.done, x => x.d.slice(0, 4) || '日付なし')];
-  return head + Y.map(([y, L], i) => grp('full' + y, y === '日付なし' ? y : y + '年', `${L.length}`, () => `<table class="of full">${L.map(x =>
-    `<tr data-jis="${esc(x.j)}"><td class="cd">${esc(x.d.slice(5).replace('-', '/'))}</td><td><span class="onm">${esc(x.o.pref + x.o.town)}</span><span class="ad">${esc(x.j)}・${x.L.length}局</span></td><td class="vs"><a class="maplink" href="map.html?jis=${encodeURIComponent(x.j)}">地図</a></td></tr>`).join('')}</table>`, i < 2)).join('');
+  const s = sortState('full', FULL_SORT);
+  const row = (x, withYear) => `<tr data-jis="${esc(x.j)}"><td class="cd">${esc((withYear ? x.d.slice(2) : x.d.slice(5)).replace(/-/g, '/'))}</td><td><span class="onm">${esc(x.o.pref + x.o.town)}</span><span class="ad">${esc(x.j)}・${x.L.length}局</span></td><td class="vs"><a class="maplink" href="map.html?jis=${encodeURIComponent(x.j)}">地図</a></td></tr>`;
+  if (s.k === 'jis') {
+    // 市区町村コード順:都道府県ごとに分ける
+    const L = [...F.done].sort((a, b) => a.j.localeCompare(b.j) * s.d);
+    const G = [...groupBy(L, x => x.o.pref)];
+    return head + sortBar('full', FULL_SORT) + G.map(([p, X]) => grp('fullp' + p, esc(p), `${X.length}`, () => `<table class="of full fy">${X.map(x => row(x, true)).join('')}</table>`, true)).join('');
+  }
+  const L = [...F.done].sort((a, b) => a.d.localeCompare(b.d) * s.d || a.o.ord - b.o.ord);
+  const Y = [...groupBy(L, x => x.d.slice(0, 4) || '日付なし')];
+  return head + sortBar('full', FULL_SORT) + Y.map(([y, L], i) => grp('full' + y, y === '日付なし' ? y : y + '年', `${L.length}`, () => `<table class="of full">${L.map(x => row(x)).join('')}</table>`, i < 2)).join('');
 };
 
 // ---- 案件(まだ訪問していない、新しく開いた局) ----
@@ -448,6 +480,12 @@ $('#panel').addEventListener('click', ev => {
   const li = ev.target.closest('li[data-id]');
   if (li) return goEdit(li.dataset.id);
   // 局一覧:訪問済みは記録を開く、未訪問はその局で記録を始める(どちらも確かめてから)
+  const sb = ev.target.closest('[data-sort]');
+  if (sb) {
+    const tk = sb.dataset.sort, opts = tk === 'pref' ? PREF_SORT : FULL_SORT, cur = sortState(tk, opts), k = sb.dataset.sk;
+    sorts[tk] = cur.k === k ? { k, d: -cur.d } : { k, d: opts.find(o => o[0] === k)[2] };
+    store.set(SORTKEY, sorts); render(); return;
+  }
   const tj = ev.target.closest('tr[data-jis]');
   if (tj) { if (!ev.target.closest('a')) location.href = 'map.html?jis=' + encodeURIComponent(tj.dataset.jis); return; }
   const tr = ev.target.closest('tr[data-oid]');
