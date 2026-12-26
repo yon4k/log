@@ -42,6 +42,10 @@
   .op b{width:3em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:500}
   #found{max-width:420px;max-height:45vh;overflow:auto}
   #found:empty{display:none}
+  #focus{align-self:flex-start;display:flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--accent);border-radius:999px;padding:3px 4px 3px 12px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  #focus[hidden]{display:none}
+  #focus b{font-weight:700}
+  #focus button{border:0;background:var(--accent);color:#fff;border-radius:999px;width:24px;height:24px;font-size:14px;line-height:1;cursor:pointer;padding:0}
   #found .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:6px 10px;margin-bottom:4px;cursor:pointer;color:var(--ink);font-size:14px}
   #found .pick small{display:block;color:var(--sub);font-size:12px}
   #found p{background:#fff;border-radius:8px;padding:4px 8px;margin:0}
@@ -82,6 +86,7 @@
       <div class="h">背景の地図の濃さ</div>
       <label class="op"><input type="range" id="op" min="0" max="100" step="5" aria-label="背景の地図の濃さ"><b id="opv"></b></label>
     </div>
+    <div id="focus" hidden></div>
     <div id="found"></div>
   </div>
   <div class="foot" id="count"></div>
@@ -171,7 +176,7 @@ function build() {
 // 局の点。MapLibre が表示のときにベクトルタイルに切り分けて描く(局のデータは公開できないので、タイルのファイルは作らない)
 // 地図に出す短い局名(開成郵便局 → 開成、母島簡易郵便局 → 母島簡易)
 const short = n => (n || '').replace(/郵便局$/, '') || n;
-const pointsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i, no: p.e && p.e.no ? p.e.no : 0, nm: p.k === 'u' ? short(p.o.name) : '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
+const pointsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i, j: p.o ? p.o.jis : '', no: p.e && p.e.no ? p.e.no : 0, nm: p.k === 'u' ? short(p.o.name) : '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
 
 // ---- 訪問済みエリア ----
 // 全部の局を三角形で結び(ドロネー三角形分割)、3つの頂点がすべて訪問済みの三角形を塗る。
@@ -193,6 +198,7 @@ function areaGeo() {
 
 // ---- 地図(背景は地理院タイルの淡色地図)----
 let map = null, ready = false, popup = null;
+const EMPTY = { type: 'FeatureCollection', features: [] };
 const TAP = () => [...KINDS.map(x => 'pt-' + x.k), 'num', 'lab'];
 function initMap() {
   map = new maplibregl.Map({
@@ -215,6 +221,11 @@ function initMap() {
     map.addLayer({ id: 'area', type: 'fill', source: 'area', paint: { 'fill-color': '#c8763e', 'fill-opacity': .35, 'fill-antialias': false }, layout: { visibility: 'none' } });
     map.addSource('sea', { type: 'geojson', data: 'sea.geojson', attribution: '海岸線:地球地図日本(国土地理院)を加工' });
     map.addLayer({ id: 'sea', type: 'fill', source: 'sea', paint: { 'fill-color': SEA, 'fill-antialias': false }, layout: { visibility: 'none' } });
+    // 市区町村で絞ったとき:外側を白く薄くし、境界を太線で囲む(行政界は国土数値情報を簡略にしたもの)
+    map.addSource('fmask', { type: 'geojson', data: EMPTY, attribution: '行政界:国土数値情報(行政区域)を加工' });
+    map.addLayer({ id: 'fmask', type: 'fill', source: 'fmask', paint: { 'fill-color': '#ffffff', 'fill-opacity': .6, 'fill-antialias': false } });
+    map.addSource('fline', { type: 'geojson', data: EMPTY });
+    map.addLayer({ id: 'fline', type: 'line', source: 'fline', paint: { 'line-color': '#8f4a1f', 'line-width': 2.5, 'line-opacity': .85 } });
     // 局の点
     map.addSource('pts', { type: 'geojson', data: pointsGeo(), buffer: 16, tolerance: 0 });
     for (const kd of KINDS) {
@@ -229,7 +240,7 @@ function initMap() {
     map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 11, filter: ['==', ['get', 'k'], 'u'],
       layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['interpolate', ['linear'], ['zoom'], 11, ['literal', [6, 0]], 14, ['literal', [9, 0]]] } });
     ready = true;
-    applyShown(); applyBg(); applyArea(); aim(); renderCount();
+    applyShown(); applyBg(); applyFocus(); applyArea(); if (!AIM.jis && focus) setFocus(focus.j); aim(); renderCount();
   });
   map.on('styleimagemissing', ev => { if (!map.hasImage(ev.id)) makeImage(ev.id); });
   map.on('moveend', () => { saveView(); renderCount(); });
@@ -295,8 +306,60 @@ function applyArea() {
 function saveView() {
   if (!map) return;
   const c = map.getCenter();
-  store.set(KEY.mapView, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: +map.getZoom().toFixed(2), shown: [...shown], area: showArea, extra: [...extra], op: bgOp, menu: menuOpen });
+  store.set(KEY.mapView, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: +map.getZoom().toFixed(2), shown: [...shown], area: showArea, focus, extra: [...extra], op: bgOp, menu: menuOpen });
 }
+
+// ---- 市区町村で絞る ----
+// 境界は都道府県ごとのファイル(bnd/13.json など)。使うときに読む
+const BND = new Map();
+async function boundary(j) {
+  const pc = j.slice(0, 2);
+  if (!BND.has(pc)) BND.set(pc, fetch('bnd/' + pc + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { BND.delete(pc); throw e; }));
+  return (await BND.get(pc)).features.find(f => f.properties.j === j) || null;
+}
+let focus = view.focus || null; // { j, n }
+async function setFocus(j, fit) {
+  if (!j) { focus = null; applyFocus(); saveView(); renderCount(); return; }
+  const o = Master.list.find(x => x.jis === j);
+  focus = { j, n: o ? o.pref + o.town : j };
+  applyFocus(); saveView(); renderCount();
+  try {
+    const f = await boundary(j);
+    if (!focus || focus.j !== j) return;
+    if (f) {
+      map.getSource('fline').setData(f);
+      // 日本全体を覆う四角から、その市区町村の形を抜く
+      const holes = f.geometry.coordinates.map(p => p[0]);
+      map.getSource('fmask').setData({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[100, 10], [170, 10], [170, 60], [100, 60], [100, 10]], ...holes] } });
+      if (fit) {
+        const b = new maplibregl.LngLatBounds();
+        holes.forEach(r => r.forEach(c => b.extend(c)));
+        map.fitBounds(b, { padding: 40, maxZoom: 15, duration: 0 });
+      }
+    } else if (fit) fitPoints(P.filter(p => p.o && p.o.jis === j));
+  } catch (e) {
+    toast('境界を読み込めませんでした', true);
+    if (fit) fitPoints(P.filter(p => p.o && p.o.jis === j));
+  }
+}
+function fitPoints(L) {
+  if (!L.length) return;
+  const b = new maplibregl.LngLatBounds();
+  L.forEach(p => b.extend([p.lon, p.lat]));
+  map.fitBounds(b, { padding: 40, maxZoom: 15, duration: 0 });
+}
+function applyFocus() {
+  $('#focus').hidden = !focus;
+  $('#focus').innerHTML = focus ? `<span>絞り込み:<b>${esc(focus.n)}</b></span><button type="button" aria-label="絞り込みをやめる">×</button>` : '';
+  if (!ready) return;
+  if (!focus) { map.getSource('fmask').setData(EMPTY); map.getSource('fline').setData(EMPTY); }
+  // ほかの市区町村の局は薄くする
+  const op = focus ? ['case', ['==', ['get', 'j'], focus.j], 1, .25] : 1;
+  for (const kd of KINDS) { map.setPaintProperty('pt-' + kd.k, 'circle-opacity', op); map.setPaintProperty('pt-' + kd.k, 'circle-stroke-opacity', op); }
+  map.setPaintProperty('num', 'icon-opacity', op);
+  map.setPaintProperty('lab', 'icon-opacity', focus ? ['case', ['==', ['get', 'j'], focus.j], 1, 0] : 1);
+}
+$('#focus').addEventListener('click', ev => { if (ev.target.closest('button')) setFocus(null); });
 
 // ---- 吹き出し ----
 function popupHTML(p) {
@@ -320,6 +383,7 @@ function popupHTML(p) {
   } else if (o && isTarget(o)) {
     L.push(`<div>まだ訪問していません</div><a class="go" href="#" onclick="if(confirm('この局の訪問を記録しますか?'))goNew('${esc(o.id)}');return false">この局を記録する</a>`);
   }
+  if (o && o.jis && (!focus || focus.j !== o.jis)) L.push(`<div><a class="go" href="#" onclick="popup.remove();setFocus('${esc(o.jis)}',true);return false">${esc(o.town)}だけ見る</a></div>`);
   const where = e && e.lat != null ? '' : o && o.pos ? o.pos : '';
   if (/町名まで|違うかも/.test(where)) L.push(`<div class="sub" style="font-size:11px;margin-top:4px">位置はおおよそです(${esc(where)})</div>`);
   return `<div class="pp">${L.join('')}</div>`;
@@ -333,9 +397,9 @@ function openPopup(p) {
 function renderCount() {
   if (!map || !P.length) { $('#count').textContent = ''; return; }
   const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), nn = b.getNorth(), n = { u: 0, v: 0, x: 0, c: 0, n: 0 };
-  for (const p of P) if (p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= nn) n[p.k]++;
+  for (const p of P) if (focus ? p.o && p.o.jis === focus.j : p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= nn) n[p.k]++;
   const all = n.u + n.v;
-  $('#count').innerHTML = `この範囲:未訪問 <b class="u">${n.u.toLocaleString()}</b> 局・訪問済み <b>${(n.v + n.x).toLocaleString()}</b> 局` + (all ? `(${(n.v / all * 100).toFixed(1)}%)` : '');
+  $('#count').innerHTML = `${focus ? esc(focus.n.replace(/^.+?[都道府県](?=.)/, '')) : 'この範囲'}:未訪問 <b class="u">${n.u.toLocaleString()}</b> 局・訪問済み <b>${(n.v + n.x).toLocaleString()}</b> 局` + (all ? `(${(n.v / all * 100).toFixed(1)}%)` : '');
 }
 
 // ---- 局一覧の「地図で見る」から来たとき ----
@@ -344,6 +408,7 @@ const AIM = { pref: QS.get('pref') || '', jis: QS.get('jis') || '' };
 if (AIM.pref || AIM.jis) history.replaceState(null, '', location.pathname);
 function aim() {
   if (!ready || (!AIM.pref && !AIM.jis) || !P.length) return;
+  if (AIM.jis) { setFocus(AIM.jis, true); AIM.jis = ''; return; }
   const L = P.filter(p => p.o && (AIM.jis ? p.o.jis === AIM.jis : p.o.pref === AIM.pref));
   if (!L.length) return;
   const b = new maplibregl.LngLatBounds();
