@@ -305,7 +305,7 @@ $('#panel').addEventListener('toggle', ev => {
 }, true);
 $('#panel').addEventListener('click', ev => {
   const li = ev.target.closest('li[data-id]');
-  if (li) location.href = 'index.html?edit=' + encodeURIComponent(li.dataset.id);
+  if (li) goEdit(li.dataset.id);
 });
 let qTimer;
 $('#q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(render, 250); });

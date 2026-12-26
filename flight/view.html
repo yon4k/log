@@ -441,7 +441,7 @@ $('#panel').addEventListener('toggle', ev => {
 
 $('#panel').addEventListener('click', ev => {
   const li = ev.target.closest('li[data-id]');
-  if (li) location.href = 'index.html?edit=' + encodeURIComponent(li.dataset.id);
+  if (li) goEdit(li.dataset.id);
 });
 
 let qTimer;

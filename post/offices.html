@@ -181,7 +181,7 @@ $('#panel').addEventListener('toggle', ev => {
 $('#panel').addEventListener('click', ev => {
   const tr = ev.target.closest('tr[data-oid]');
   if (!tr) return;
-  if (tr.dataset.id) location.href = 'index.html?edit=' + encodeURIComponent(tr.dataset.id);
+  if (tr.dataset.id) goEdit(tr.dataset.id);
   else if ((tr.classList.contains('u') || tr.classList.contains('n')) && confirm('この局の訪問を記録しますか?')) location.href = 'index.html?oid=' + encodeURIComponent(tr.dataset.oid);
 });
 $('#pref').addEventListener('change', () => { pref = $('#pref').value; save(); render(); window.scrollTo({ top: 0 }); });
