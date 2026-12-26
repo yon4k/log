@@ -28,7 +28,7 @@ const Master = {
     this.list = rows.map(r => ({
       id: r[0], code: r[1], name: r[2], pref: r[3], town: r[4], addr: r[5], type: r[6], state: r[7], stateDate: r[8],
       lunch: r[9], moves: r[10] ? r[10].split('・') : [], old: r[11], plan: r[12],
-      lat: r[13] ? +r[13] : null, lon: r[14] ? +r[14] : null, pos: r[15] || '', jis: r[16] || '', chokin: r[17] || '', ord: r[16] ? +r[16] : 99999,
+      lat: r[13] ? +r[13] : null, lon: r[14] ? +r[14] : null, pos: r[15] || '', jis: r[16] || '', chokin: r[17] || '', opened: (r[18] || '').slice(0, 10), openKind: (r[18] || '').slice(11), shut: r[19] || '', ord: r[16] ? +r[16] : 99999,
     }));
     this.v = v;
     this.byId = new Map(this.list.map(o => [o.id, o]));

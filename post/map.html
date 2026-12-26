@@ -242,9 +242,9 @@ function popupHTML(p) {
   if (e) {
     const af = afterVisit(e);
     L.push(`<div><b>訪問済み</b> ${e.no ? '#' + e.no + '・' : ''}${esc(e.date)}${af.st !== '営業中' && af.st !== '不明' ? `(その後 ${esc(af.st)})` : ''}</div>`);
-    L.push(`<a class="go" href="index.html?edit=${encodeURIComponent(e.id)}" onclick="return askEdit()">記録を編集する</a>`);
+    L.push(`<a class="go" href="#" onclick="goEdit('${esc(e.id)}');return false">記録を編集する</a>`);
   } else if (o && isTarget(o)) {
-    L.push(`<div>まだ訪問していません</div><a class="go" href="index.html?oid=${encodeURIComponent(o.id)}" onclick="return confirm('この局の訪問を記録しますか?')">この局を記録する</a>`);
+    L.push(`<div>まだ訪問していません</div><a class="go" href="#" onclick="if(confirm('この局の訪問を記録しますか?'))goNew('${esc(o.id)}');return false">この局を記録する</a>`);
   }
   const where = e && e.lat != null ? '' : o && o.pos ? o.pos : '';
   if (/町名まで|違うかも/.test(where)) L.push(`<div class="sub" style="font-size:11px;margin-top:4px">位置はおおよそです(${esc(where)})</div>`);

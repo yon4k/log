@@ -329,6 +329,7 @@ $('#form').addEventListener('submit', async ev => {
     toast(`#${saved.no} ${saved.name} を${editId ? '更新' : '保存'}しました`);
     Log.upsert(saved);
     ok = true;
+    if (goBack()) { store.del(KEY.draft); return; }
     newForm(editId ? today() : e.date); // 続けて入れられるように、日付は残す
     renderRecent();
     inp('code').focus({ preventScroll: true });
@@ -339,7 +340,7 @@ $('#form').addEventListener('submit', async ev => {
     if (!ok) setMode();
   }
 });
-$('#cancel').onclick = () => newForm();
+$('#cancel').onclick = () => { if (goBack(false)) store.del(KEY.draft); else newForm(); };
 $('#del').onclick = async () => {
   const e = editing(), id = editId;
   if (!confirm(`${e ? `#${e.no} ${e.name}` : 'この記録'} を削除しますか?\n(Notionのゴミ箱に移ります。約30日は元に戻せます)`)) return;
@@ -347,6 +348,7 @@ $('#del').onclick = async () => {
     await api('/post/entries/' + id, { method: 'DELETE' });
     Log.remove(id);
     toast('削除しました');
+    if (goBack()) { store.del(KEY.draft); return; }
     newForm(); renderRecent();
   } catch (err) { toast(err.message, true); }
 };

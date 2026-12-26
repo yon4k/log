@@ -134,4 +134,17 @@ const ICON = {
 // 振り返りなど、記録ページ以外から記録を開くときは、必ず確かめてから記録ページへ移る
 // (見ているだけのときに、うっかり書き換えないため。編集は記録ページだけでする)
 function askEdit() { return confirm('この記録を編集しますか?\n(記録ページで開きます)'); }
-function goEdit(id) { if (askEdit()) location.href = 'index.html?edit=' + encodeURIComponent(id); }
+// 振り返り・地図から記録ページへ来たときは、保存・削除・取りやめのあと、元のページへ戻る
+const hereUrl = () => location.pathname.split('/').pop() + location.search;
+const BACK = (() => { const b = new URLSearchParams(location.search).get('back'); return b && /^(view|map)\.html(\?[\w=&%.\-]*)?$/.test(b) ? b : null; })();
+function goBack(flash = true) {
+  if (!BACK) return false;
+  const el = $('.toast');
+  try { if (flash && el && el.textContent) sessionStorage.setItem('log.flash', el.textContent); } catch {}
+  location.href = BACK;
+  return true;
+}
+function goEdit(id) { if (askEdit()) location.href = 'index.html?edit=' + encodeURIComponent(id) + '&back=' + encodeURIComponent(hereUrl()); }
+function goNew(oid) { location.href = 'index.html?oid=' + encodeURIComponent(oid) + '&back=' + encodeURIComponent(hereUrl()); }
+// 戻った先で、保存したことを知らせる
+try { const f = sessionStorage.getItem('log.flash'); if (f) { sessionStorage.removeItem('log.flash'); setTimeout(() => toast(f), 0); } } catch {}

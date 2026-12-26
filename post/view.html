@@ -81,7 +81,11 @@
   .mark.warn{background:#fdecea;color:var(--warn)}
   .mark.v{background:var(--accent);color:#fff}
   .maplink{display:inline-block;font-size:13px;font-weight:700;margin:2px 0 6px;white-space:nowrap}
-  @media (min-width:600px){ .stats{grid-template-columns:repeat(6,1fr)} .stat.wide{grid-column:span 6} }
+  .stat.wide b small{font-size:14px;font-weight:500;margin-left:4px}
+  .stat.wide span{display:block}
+  .mark.new{background:#e8410c;color:#fff}
+  .ghead .jis{font-size:12px;color:var(--sub);margin-right:6px}
+  .ghead .maplink{font-size:12px}
 </style>
 </head>
 <body class="k-post">
@@ -107,7 +111,7 @@
 <script src="post.js"></script>
 <script>
 'use strict';
-const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['year', '年ごと'], ['after', '局のその後'], ['day', '1日の記録'], ['mile', '節目']];
+const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
 let tab = new URLSearchParams(location.search).get('tab') || store.get(KEY.tab, 'list');
 if (!TABS.some(t => t[0] === tab)) tab = 'list';
 const openKeys = new Set();
@@ -195,15 +199,12 @@ function countOpen() {
 const alive = e => { const o = inf(e).o; return !!o && isTarget(o); };
 
 function renderStats(L) {
-  const days = countBy(L, e => e.date), live = L.filter(alive).length;
+  const live = Log.all.filter(alive).length;
   $('#stats').innerHTML = [
-    [nf(L.length), '訪問局'], [new Set(L.map(e => e.pref).filter(Boolean)).size, '都道府県'], [nf(days.length), '訪問日数'],
+    [nf(L.length), '訪問局'], [new Set(L.map(e => e.pref).filter(Boolean)).size, '都道府県'],
     [nf(Log.all.filter(e => (e.date || '').startsWith(today().slice(0, 4))).length), '今年'],
-    [days.length ? days[0][1] : 0, '1日の最多'],
-    [open.all ? pct(live, open.all) : '—', '訪問率'],
   ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('') +
-  `<div class="stat wide"><a href="map.html">地図で、行っていない局を見る</a></div>` +
-  (open.all ? `<div class="stat wide"><span>訪問率は、めぐりの対象(営業中で貯金を扱う局) ${nf(open.all)} 局のうち、訪問した ${nf(live)} 局の割合です</span></div>` : '');
+  (open.all ? `<div class="stat wide"><b>${nf(live)} / ${nf(open.all)}<small>(${pct(live, open.all)})</small></b><span>訪問状況(めぐりの対象の局のうち、訪問した局)</span></div>` : '');
 }
 
 // ---- タブ ----
@@ -255,9 +256,9 @@ R.year = L => {
   return ys.map(y => {
     const Y = G.get(y);
     return grp(y, `${esc(y)}年${bar(Y.length, max)}`, `${nf(Y.length)}局`, () => {
-      const days = countBy(Y, e => e.date), M = groupBy(Y, e => e.date.slice(5, 7)), mm = Math.max(...[...M.values()].map(x => x.length));
+      const M = groupBy(Y, e => e.date.slice(5, 7)), mm = Math.max(...[...M.values()].map(x => x.length));
       const nw = [...fp].filter(([, e]) => e.date.startsWith(y)).map(([p]) => p);
-      return `<div class="ycard"><div class="row"><span><b>${days.length}</b> 日</span><span><b>${new Set(Y.map(e => e.pref)).size}</b> 都道府県</span><span>1日の最多 <b>${days[0][1]}</b> 局</span></div>` +
+      return `<div class="ycard"><div class="row"><span><b>${new Set(Y.map(e => e.pref)).size}</b> 都道府県</span></div>` +
         (nw.length ? `<div class="kv"><span class="k">初めての都道府県</span>${esc(nw.join('、'))}</div>` : '') +
         `<div class="towns">${[...M].sort().map(([m, x]) => `<div><span style="flex:none;width:3em">${+m}月</span><span style="flex:1;align-self:center">${bar(x.length, mm)}</span><span class="n">${x.length}局</span></div>`).join('')}</div>` +
         tags(countBy(Y, e => e.pref)) + '</div>';
@@ -274,16 +275,6 @@ R.after = L => {
   const plan = L.filter(e => inf(e).o && inf(e).o.plan).sort((a, b) => inf(a).o.plan.localeCompare(inf(b).o.plan));
   if (plan.length) sec.unshift(grp('plan', 'これからの予定がある', `${plan.length}局`, () => listHTML(plan), true));
   return `<div class="kv">訪問した ${nf(L.length)} 局のうち、${nf((G.get('営業中') || []).length)} 局は訪問したときのまま営業中です。</div>` + sec.join('');
-};
-
-R.day = L => {
-  const G = groupBy([...L].sort(entryAsc), e => e.date);
-  if (!G.size) return EMPTY;
-  const D = [...G].sort((a, b) => b[1].length - a[1].length || b[0].localeCompare(a[0])), max = D[0][1].length;
-  return `<div class="ghead">局数の多い日(上位${Math.min(50, D.length)}日)</div>` + D.slice(0, 50).map(([d, X]) => {
-    const i = dayInfo(d), ps = countBy(X, e => e.pref).map(p => p[0]).join('・');
-    return grp(d, `${esc(i.y)}/${esc(i.md)}<span class="${i.cls}">(${i.w})</span><small>${esc(ps)}</small>${bar(X.length, max)}`, `${X.length}局`, () => listHTML(X, { noDate: true }));
-  }).join('');
 };
 
 R.mile = L => {
@@ -328,20 +319,21 @@ function obuild() {
   }
   orows.sort((a, b) => (a.o.code || '99999').localeCompare(b.o.code || '99999') || a.o.name.localeCompare(b.o.name));
 }
-function orowHTML(r) {
+function orowHTML(r, full) {
   const o = r.o, e = r.e, m = [];
   if (outReason(o)) m.push(`<span class="mark warn">${esc(outReason(o))}</span>`);
   if (o.state !== '営業中') m.push(`<span class="mark warn">${esc(o.state)}${o.stateDate ? ' ' + esc(o.stateDate) : ''}</span>`);
   if (o.type !== '郵便局') m.push(`<span class="mark">${esc(o.type === '簡易郵便局' ? '簡易' : o.type)}</span>`);
   if (o.lunch) m.push(`<span class="mark">昼休み ${esc(o.lunch)}</span>`);
   if (o.plan) m.push(`<span class="mark warn">${esc(planText(o))}</span>`);
+  if (o.opened && !e && isTarget(o)) m.push(`<span class="mark new">${esc(o.opened.replace(/-/g, '/'))} ${okind(o)}</span>`);
   const vs = e ? `<span class="mark v">訪問済み</span><br>${e.no ? '#' + e.no + ' ' : ''}${esc(e.date.slice(2).replace(/-/g, '/'))}` : '';
   return `<tr class="${r.k}" data-oid="${esc(o.id)}"${e ? ` data-id="${esc(e.id)}"` : ''}>
     <td class="cd">${esc(o.code || '—')}</td>
-    <td><span class="onm">${esc(o.name)}</span>${e && e.name && e.name !== o.name ? `<span class="ad">訪問時:${esc(e.name)}</span>` : ''}<span class="ad">${esc(o.addr.replace(o.pref + o.town, '') || '住所不明')}</span>${m.join('')}</td>
+    <td><span class="onm">${esc(o.name)}</span>${e && e.name && e.name !== o.name ? `<span class="ad">訪問時:${esc(e.name)}</span>` : ''}<span class="ad">${esc((full ? o.addr : o.addr.replace(o.pref + o.town, '')) || '住所不明')}</span>${m.join('')}</td>
     <td class="vs">${vs}</td></tr>`;
 }
-const otable = L => L.length ? `<table class="of">${L.map(orowHTML).join('')}</table>` : '<p class="empty">表示する局がありません</p>';
+const otable = (L, full) => L.length ? `<table class="of">${L.map(r => orowHTML(r, full)).join('')}</table>` : '<p class="empty">表示する局がありません</p>';
 R.office = () => {
   if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
   if (!orows) obuild();
@@ -369,6 +361,43 @@ R.office = () => {
   }).join('');
 };
 
+// ---- 案件(まだ訪問していない、新しく開いた局) ----
+// その局が、ある日に開いていたか(開局・再開の日より前で、その前の閉鎖日より後なら、閉まっていた)
+const openAt = (o, t) => !o.opened || t >= o.opened || (o.openKind.includes('再開') && !!o.shut && t < o.shut);
+const okind = o => o.openKind.includes('開局') ? '開局' : '再開';
+// 一度は全局訪問だった日(なければ ''):その日に開いていた対象の局を、その日までに全部訪問していたか
+function wasFull(L) {
+  const T = L.filter(r => isTarget(r.o)), U = T.filter(r => !r.e);
+  if (!U.length || U.some(r => !r.o.opened)) return '';
+  const ds = [...new Set(T.filter(r => r.e && r.e.date).map(r => r.e.date))].sort().reverse();
+  return ds.find(t => T.every(r => !openAt(r.o, t) || (r.e && (r.e.date || '') <= t))) || '';
+}
+R.todo = () => {
+  if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
+  if (!orows) obuild();
+  const desc = (a, b) => b.o.opened.localeCompare(a.o.opened);
+  // これからの開局・再開(訪問していない局)
+  const fut = orows.filter(r => !r.e && /開局|再開/.test(r.o.plan)).sort((a, b) => a.o.plan.localeCompare(b.o.plan));
+  // 最近の開局・再開(1年以内。少なければ新しい順に10局まで)
+  const U = orows.filter(r => r.k === 'u' && r.o.opened).sort(desc), y1 = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const rec = U.filter((r, i) => r.o.opened >= y1 || i < 10);
+  // 一度は全局訪問だったのに、開局・再開で全局訪問でなくなった市区町村
+  const G = new Map();
+  for (const r of orows) { const k = r.o.pref + '|' + r.o.town; if (!G.has(k)) G.set(k, []); G.get(k).push(r); }
+  const broke = [];
+  for (const [k, L] of G) { const d = wasFull(L); if (d) broke.push([k, L, d]); }
+  broke.sort((a, b) => a[1][0].o.ord - b[1][0].o.ord);
+  const sec = [];
+  sec.push(grp('broke', '一度は全局訪問だった市区町村', `${broke.length}`, () => broke.length ? broke.map(([k, L, d]) => {
+    const [p, tw] = k.split('|'), T = L.filter(r => isTarget(r.o)), U2 = T.filter(r => !r.e).sort(desc);
+    return `<div class="ghead">${L[0].o.jis ? `<span class="jis">${esc(L[0].o.jis)}</span>` : ''}${esc(p + tw)} <span class="muted">${T.length - U2.length} / ${T.length}・${esc(d.replace(/-/g, '/'))} に全局訪問</span>` +
+      (L[0].o.jis ? ` <a class="maplink" href="map.html?jis=${encodeURIComponent(L[0].o.jis)}">地図</a>` : '') + '</div>' + otable(U2);
+  }).join('') : '<p class="empty">ありません</p>', true));
+  sec.push(grp('rec', '最近開局・再開した、まだの局', `${rec.length}局`, () => otable(rec, true), true));
+  if (fut.length) sec.push(grp('fut', 'これから開局・再開する局', `${fut.length}局`, () => otable(fut, true), true));
+  return `<div class="kv">めぐりの対象で、まだ訪問していない局のうち、開局情報で開局・再開の日が分かる局を出しています。</div>` + sec.join('');
+};
+
 function render() {
   const L = filtered();
   renderStats(L);
@@ -392,7 +421,7 @@ $('#panel').addEventListener('click', ev => {
   const tr = ev.target.closest('tr[data-oid]');
   if (tr) {
     if (tr.dataset.id) goEdit(tr.dataset.id);
-    else if ((tr.classList.contains('u') || tr.classList.contains('n')) && confirm('この局の訪問を記録しますか?')) location.href = 'index.html?oid=' + encodeURIComponent(tr.dataset.oid);
+    else if ((tr.classList.contains('u') || tr.classList.contains('n')) && confirm('この局の訪問を記録しますか?')) goNew(tr.dataset.oid);
     return;
   }
   const ch = ev.target.closest('[data-ok]');

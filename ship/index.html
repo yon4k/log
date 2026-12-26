@@ -341,6 +341,7 @@ $('#form').addEventListener('submit', async ev => {
     if (saved.company) store.set(KEY.companies, uniq([saved.company, ...store.get(KEY.companies, [])]).slice(0, 10));
     const wasEdit = !!editId;
     store.del(KEY.draft);
+    if (goBack()) return;
     newForm();
     renderLists(); renderRecent();
     if (!wasEdit) showAfter(saved);
@@ -351,7 +352,7 @@ $('#form').addEventListener('submit', async ev => {
   }
 });
 
-$('#cancel').onclick = () => { store.del(KEY.draft); newForm(); };
+$('#cancel').onclick = () => { store.del(KEY.draft); if (!goBack(false)) newForm(); };
 
 $('#del').onclick = async () => {
   const e = all.find(x => x.id === editId);
@@ -363,6 +364,7 @@ $('#del').onclick = async () => {
     store.set(KEY.all, all);
     toast('削除しました');
     store.del(KEY.draft);
+    if (goBack()) return;
     newForm();
     renderLists(); renderRecent();
   } catch (err) { toast(err.message, true); }

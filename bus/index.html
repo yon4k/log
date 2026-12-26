@@ -46,9 +46,11 @@
     <div class="row2">
       <div class="field" data-k="plate"><label for="f-plate">登録番号</label>
         <input id="f-plate" enterkeyhint="next" placeholder="広島200か1962">
-        <div class="hint" id="plateHint"></div></div>
+        <div class="hint" id="plateHint"></div>
+        <div class="chips" id="plateSug"></div></div>
       <div class="field" data-k="fleet"><label for="f-fleet">社番</label>
-        <input id="f-fleet" enterkeyhint="next" placeholder="748"></div>
+        <input id="f-fleet" enterkeyhint="next" placeholder="748">
+        <div class="chips" id="fleetSug"></div></div>
     </div>
 
     <div class="route">
@@ -171,6 +173,16 @@ function refresh() {
     ph.className = 'hint ok';
   } else ph.textContent = '';
 
+  // 社番から登録番号を、登録番号から社番を、過去の記録から出す(押すと入る)
+  const sug = (k, v) => `<button type="button" class="chip" data-k="${k}" data-v="${esc(v)}">+ ${esc(v)}</button>`;
+  const hist = uniqById([...recent, ...allCache()]);
+  const plates = e.fleet && !e.plate ? byCount(hist.filter(x => x.fleet === e.fleet && (!e.operator || x.operator === e.operator)).map(x => x.plate)).slice(0, 3) : [];
+  const fleets = e.plate && !e.fleet ? byCount(hist.filter(x => x.plate === e.plate).map(x => x.fleet)).slice(0, 3) : [];
+  // 同じ中身なら描き直さない(欄から離れたときの描き直しで、押したボタンが消えないように)
+  const put = (id, h) => { if ($(id).innerHTML !== h) $(id).innerHTML = h; };
+  put('#plateSug', plates.map(v => sug('plate', v)).join(''));
+  put('#fleetSug', fleets.map(v => sug('fleet', v)).join(''));
+
   const sh = $('#saveHint');
   const names = missNames(e);
   if (!hasContent(e)) { sh.textContent = '日付以外を1つ以上入れると保存できます'; sh.className = 'hint'; }
@@ -232,6 +244,13 @@ function renderLists() {
   const chips = uniq([...recent.map(e => e.operator), ...store.get(KEY.operators, [])]).slice(0, 3);
   $('#operatorChips').innerHTML = chips.map(a => `<button type="button" class="chip" data-a="${esc(a)}">+ ${esc(a)}</button>`).join('');
 }
+function uniqById(L) { const s = new Set(); return L.filter(x => !s.has(x.id) && s.add(x.id)); }
+['#plateSug', '#fleetSug'].forEach(id => $(id).addEventListener('click', ev => {
+  const b = ev.target.closest('.chip');
+  if (!b) return;
+  inp(b.dataset.k).value = b.dataset.v;
+  refresh();
+}));
 $('#operatorChips').addEventListener('click', ev => {
   const b = ev.target.closest('.chip');
   if (!b) return;
@@ -307,6 +326,7 @@ $('#form').addEventListener('submit', async ev => {
     remember(saved);
     if (saved.operator) store.set(KEY.operators, uniq([saved.operator, ...store.get(KEY.operators, [])]).slice(0, 10));
     store.del(KEY.draft);
+    if (goBack()) return;
     newForm();
     renderLists();
   } catch (err) {
@@ -316,7 +336,7 @@ $('#form').addEventListener('submit', async ev => {
   }
 });
 
-$('#cancel').onclick = () => { store.del(KEY.draft); newForm(); };
+$('#cancel').onclick = () => { store.del(KEY.draft); if (!goBack(false)) newForm(); };
 
 $('#del').onclick = async () => {
   const e = recent.find(x => x.id === editId) || allCache().find(x => x.id === editId);
@@ -330,6 +350,7 @@ $('#del').onclick = async () => {
     if (all.length) store.set(KEY.all, all.filter(x => x.id !== editId));
     toast('削除しました');
     store.del(KEY.draft);
+    if (goBack()) return;
     newForm();
     renderLists();
   } catch (err) { toast('削除できませんでした: ' + err.message, true); }
