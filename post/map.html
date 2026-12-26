@@ -28,7 +28,18 @@
   .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .chip .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0;border:1.5px solid}
   .chip.on .dot{border-color:#fff !important}
-  #find{width:100%;max-width:420px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  .row1{display:flex;gap:6px;max-width:420px}
+  #find{flex:1;min-width:0;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  #menuBtn{flex:none;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:0 12px;font:inherit;font-size:14px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.12);color:var(--ink)}
+  #menuBtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  #menu{background:rgba(255,255,255,.95);border-radius:12px;padding:8px;box-shadow:0 1px 4px rgba(0,0,0,.18);max-width:420px;display:flex;flex-direction:column;gap:8px}
+  #menu[hidden]{display:none}
+  #menu .h{font-size:12px;color:var(--sub);margin:0 0 -3px 2px}
+  #menu .chip{box-shadow:none}
+  .op{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub)}
+  .op input[type=range]{flex:1;width:auto;border:0;padding:0;margin:0;background:none;height:28px;-webkit-appearance:auto;appearance:auto;accent-color:var(--accent)}
+  .op input[type=range]:focus{outline:none}
+  .op b{width:3em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:500}
   #found{max-width:420px;max-height:45vh;overflow:auto}
   #found:empty{display:none}
   #found .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:6px 10px;margin-bottom:4px;cursor:pointer;color:var(--ink);font-size:14px}
@@ -61,8 +72,16 @@
 <div id="wrap">
   <div id="map"></div>
   <div class="ov">
-    <div class="bar" id="kinds"></div>
-    <input id="find" type="search" placeholder="局名・局番号・住所で探す" enterkeyhint="search" aria-label="局名・局番号・住所で探す">
+    <div class="row1">
+      <button type="button" id="menuBtn" aria-expanded="false" aria-controls="menu">表示</button>
+      <input id="find" type="search" placeholder="局名・局番号・住所で探す" enterkeyhint="search" aria-label="局名・局番号・住所で探す">
+    </div>
+    <div id="menu" hidden>
+      <div class="h">出す局</div><div class="bar" id="kinds"></div>
+      <div class="h">重ねるもの</div><div class="bar" id="extras"></div>
+      <div class="h">背景の地図の濃さ</div>
+      <label class="op"><input type="range" id="op" min="0" max="100" step="5" aria-label="背景の地図の濃さ"><b id="opv"></b></label>
+    </div>
     <div id="found"></div>
   </div>
   <div class="foot" id="count"></div>
@@ -96,6 +115,10 @@ const KSTYLE = Object.fromEntries(KINDS.map(x => [x.k, x]));
 const view = store.get(KEY.mapView, {});
 const shown = new Set(view.shown || ['u', 'v', 'x']);
 let showArea = !!view.area;
+// 重ねるもの:訪問済みの番号(何局目)、未訪問の局名。背景の濃さ(0〜1)。メニューを開いているか
+const EXTRAS = [['num', '訪問済みの番号'], ['lab', '未訪問の局名']];
+const extra = new Set(view.extra || ['num', 'lab']);
+let bgOp = view.op != null ? view.op : 1, menuOpen = !!view.menu;
 
 // 切り替えのボタン。「訪問済み(今は対象外)」は「訪問済み」と一緒に切り替える
 const BTNS = [['u', 'u', '未訪問'], ['v', 'v,x', '訪問済み'], ['c', 'c', '一時閉鎖中'], ['n', 'n', '対象外']];
@@ -103,12 +126,21 @@ function renderKinds() {
   $('#kinds').innerHTML = BTNS.map(([k, ks, n]) => {
     const x = KSTYLE[k];
     return `<button type="button" class="chip${shown.has(k) ? ' on' : ''}" data-ks="${ks}"><span class="dot" style="background:${x.fill};border-color:${x.line === '#ffffff' ? x.fill : x.line}"></span>${n}</button>`;
-  }).join('') + `<button type="button" class="chip${showArea ? ' on' : ''}" data-area="1">訪問済みエリア</button>`;
+  }).join('');
+  $('#extras').innerHTML = EXTRAS.map(([k, n]) => `<button type="button" class="chip${extra.has(k) ? ' on' : ''}" data-ex="${k}">${n}</button>`).join('') +
+    `<button type="button" class="chip${showArea ? ' on' : ''}" data-area="1">訪問済みエリア</button>`;
+  $('#op').value = Math.round(bgOp * 100); $('#opv').textContent = Math.round(bgOp * 100) + '%';
+  $('#menu').hidden = !menuOpen;
+  $('#menuBtn').classList.toggle('on', menuOpen);
+  $('#menuBtn').setAttribute('aria-expanded', menuOpen);
 }
-$('#kinds').addEventListener('click', ev => {
-  const b = ev.target.closest('[data-ks],[data-area]');
+$('#menuBtn').onclick = () => { menuOpen = !menuOpen; saveView(); renderKinds(); };
+$('#op').addEventListener('input', () => { bgOp = $('#op').value / 100; $('#opv').textContent = $('#op').value + '%'; applyBg(); saveView(); });
+$('#menu').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-ks],[data-area],[data-ex]');
   if (!b) return;
   if (b.dataset.area) { showArea = !showArea; applyArea(); }
+  else if (b.dataset.ex) { const k = b.dataset.ex; extra.has(k) ? extra.delete(k) : extra.add(k); applyShown(); }
   else {
     const ks = b.dataset.ks.split(','), on = !shown.has(ks[0]);
     ks.forEach(k => on ? shown.add(k) : shown.delete(k));
@@ -137,7 +169,9 @@ function build() {
   for (const e of Log.all) if (!used.has(e.id) && e.lat != null && e.lon != null) P.push({ lat: e.lat, lon: e.lon, k: 'v', o: null, e });
 }
 // 局の点。MapLibre が表示のときにベクトルタイルに切り分けて描く(局のデータは公開できないので、タイルのファイルは作らない)
-const pointsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
+// 地図に出す短い局名(開成郵便局 → 開成、母島簡易郵便局 → 母島簡易)
+const short = n => (n || '').replace(/郵便局$/, '') || n;
+const pointsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i, no: p.e && p.e.no ? p.e.no : 0, nm: p.k === 'u' ? short(p.o.name) : '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
 
 // ---- 訪問済みエリア ----
 // 全部の局を三角形で結び(ドロネー三角形分割)、3つの頂点がすべて訪問済みの三角形を塗る。
@@ -159,13 +193,14 @@ function areaGeo() {
 
 // ---- 地図(背景は地理院タイルの淡色地図)----
 let map = null, ready = false, popup = null;
+const TAP = () => [...KINDS.map(x => 'pt-' + x.k), 'num', 'lab'];
 function initMap() {
   map = new maplibregl.Map({
     container: 'map',
     style: { version: 8, sources: { pale: { type: 'raster', tileSize: 256, minzoom: 2, maxzoom: 18,
       tiles: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],
       attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>' } },
-      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': SEA } }, { id: 'pale', type: 'raster', source: 'pale' }] },
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'pale', type: 'raster', source: 'pale', paint: { 'raster-opacity': bgOp, 'raster-fade-duration': 0 } }] },
     center: view.c ? [view.c[1], view.c[0]] : [137.5, 37.5], zoom: view.z != null ? view.z : 4.3,
     minZoom: 3.5, maxZoom: 18, renderWorldCopies: false, attributionControl: { compact: true },
     // 回転・傾きはしない(Leaflet と同じさわり心地にする)
@@ -188,14 +223,20 @@ function initMap() {
         'circle-color': kd.fill, 'circle-stroke-color': kd.line,
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, kd.line === '#ffffff' ? .5 : 1, 10, 1.2] } });
     }
+    // 訪問済みの番号と、未訪問の局名。文字は端末の文字で絵にして使う(地図用の文字データを読まなくてよいように)
+    map.addLayer({ id: 'num', type: 'symbol', source: 'pts', minzoom: 9, filter: ['all', ['in', ['get', 'k'], ['literal', ['v', 'x']]], ['>', ['get', 'no'], 0]],
+      layout: { 'icon-image': ['concat', 'n:', ['get', 'k'], ':', ['to-string', ['get', 'no']]], 'symbol-sort-key': ['-', 0, ['get', 'no']] } });
+    map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 11, filter: ['==', ['get', 'k'], 'u'],
+      layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['interpolate', ['linear'], ['zoom'], 11, ['literal', [6, 0]], 14, ['literal', [9, 0]]] } });
     ready = true;
-    applyShown(); applyArea(); aim(); renderCount();
+    applyShown(); applyBg(); applyArea(); aim(); renderCount();
   });
+  map.on('styleimagemissing', ev => { if (!map.hasImage(ev.id)) makeImage(ev.id); });
   map.on('moveend', () => { saveView(); renderCount(); });
   // 押した場所の近くの点(未訪問を優先)
   map.on('click', ev => {
     if (!ready) return;
-    const pad = 10, fs = map.queryRenderedFeatures([[ev.point.x - pad, ev.point.y - pad], [ev.point.x + pad, ev.point.y + pad]], { layers: KINDS.map(x => 'pt-' + x.k) });
+    const pad = 10, fs = map.queryRenderedFeatures([[ev.point.x - pad, ev.point.y - pad], [ev.point.x + pad, ev.point.y + pad]], { layers: TAP() });
     if (!fs.length) return;
     const near = f => { const q = map.project(f.geometry.coordinates); return (q.x - ev.point.x) ** 2 + (q.y - ev.point.y) ** 2; };
     const order = { u: 0, v: 1, x: 1, c: 2, n: 2 };
@@ -204,13 +245,46 @@ function initMap() {
   });
   map.on('mousemove', ev => {
     if (!ready) return;
-    const fs = map.queryRenderedFeatures([[ev.point.x - 6, ev.point.y - 6], [ev.point.x + 6, ev.point.y + 6]], { layers: KINDS.map(x => 'pt-' + x.k) });
+    const fs = map.queryRenderedFeatures([[ev.point.x - 6, ev.point.y - 6], [ev.point.x + 6, ev.point.y + 6]], { layers: TAP() });
     map.getCanvas().style.cursor = fs.length ? 'pointer' : '';
   });
 }
 function applyShown() {
   if (!ready) return;
   for (const kd of KINDS) map.setLayoutProperty('pt-' + kd.k, 'visibility', shown.has(kd.k) ? 'visible' : 'none');
+  map.setLayoutProperty('num', 'visibility', extra.has('num') && shown.has('v') ? 'visible' : 'none');
+  map.setLayoutProperty('lab', 'visibility', extra.has('lab') && shown.has('u') ? 'visible' : 'none');
+}
+// 背景の濃さ。訪問済みエリアの海側を隠す型の色も、見えている海の色に合わせる
+function applyBg() {
+  if (!ready) return;
+  map.setPaintProperty('pale', 'raster-opacity', bgOp);
+  const mix = (a, b) => Math.round(a * bgOp + b * (1 - bgOp)), s = SEA.match(/\d+/g).map(Number);
+  map.setPaintProperty('sea', 'fill-color', `rgb(${mix(s[0], 255)},${mix(s[1], 255)},${mix(s[2], 255)})`);
+}
+// 番号と局名の絵を、地図が使うときに作る
+function makeImage(id) {
+  const dpr = 2, c = document.createElement('canvas'), g = c.getContext('2d');
+  const FONT = '"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif';
+  if (id.startsWith('n:')) {
+    const [, k, no] = id.split(':'), fs = 10 * dpr;
+    g.font = `700 ${fs}px ${FONT}`;
+    const w = Math.ceil(g.measureText(no).width) + 8 * dpr, h = 14 * dpr;
+    c.width = w + 2 * dpr; c.height = h + 2 * dpr;
+    g.font = `700 ${fs}px ${FONT}`;
+    g.beginPath(); g.roundRect(dpr, dpr, w, h, h / 2);
+    g.fillStyle = KSTYLE[k].fill; g.fill(); g.lineWidth = dpr; g.strokeStyle = '#fff'; g.stroke();
+    g.fillStyle = k === 'x' ? '#5b4a3e' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(no, dpr + w / 2, dpr + h / 2 + .5 * dpr);
+  } else if (id.startsWith('l:')) {
+    const s = id.slice(2), fs = 11 * dpr;
+    g.font = `500 ${fs}px ${FONT}`;
+    c.width = Math.ceil(g.measureText(s).width) + 6 * dpr; c.height = fs + 6 * dpr;
+    g.font = `500 ${fs}px ${FONT}`; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(s, 3 * dpr, c.height / 2);
+    g.fillStyle = '#9c2e07'; g.fillText(s, 3 * dpr, c.height / 2);
+  } else return;
+  map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: dpr });
 }
 let areaMade = false;
 function applyArea() {
@@ -221,7 +295,7 @@ function applyArea() {
 function saveView() {
   if (!map) return;
   const c = map.getCenter();
-  store.set(KEY.mapView, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: +map.getZoom().toFixed(2), shown: [...shown], area: showArea });
+  store.set(KEY.mapView, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: +map.getZoom().toFixed(2), shown: [...shown], area: showArea, extra: [...extra], op: bgOp, menu: menuOpen });
 }
 
 // ---- 吹き出し ----
