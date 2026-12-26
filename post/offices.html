@@ -28,6 +28,7 @@
   details.grp[open]>summary::before{content:"▾"}
   .grp .name{flex:1;min-width:0}
   .grp .name small{display:block;font-size:12px;color:var(--sub)}
+  .grp .jis{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;margin-right:6px}
   .grp .cnt{font-size:13px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
   .grp .cnt.full{color:var(--accent);font-weight:700}
   .bar{height:5px;background:var(--accent-soft);border-radius:3px;overflow:hidden;margin-top:3px}
@@ -159,7 +160,7 @@ function render() {
   $('#panel').innerHTML = [...G].sort((a, b) => a[1][0].o.ord - b[1][0].o.ord).map(([t, L]) => {
     const lt = L.filter(r => r.o.state === '営業中'), a = lt.filter(r => r.e).length, b = lt.length;
     const full = b && a === b;
-    return grp(pref + '|' + t, `${esc(t)}<small>未訪問 ${b - a} 局${L.some(r => r.k === 'c') ? `・一時閉鎖中 ${L.filter(r => r.k === 'c').length} 局` : ''}</small><div class="bar"><i style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></i></div>`,
+    return grp(pref + '|' + t, `${L[0].o.jis ? `<span class="jis">${esc(L[0].o.jis)}</span>` : ''}${esc(t)}<small>未訪問 ${b - a} 局${L.some(r => r.k === 'c') ? `・一時閉鎖中 ${L.filter(r => r.k === 'c').length} 局` : ''}</small><div class="bar"><i style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></i></div>`,
       `<span class="cnt${full ? ' full' : ''}">${full ? '全局訪問 ' : ''}${a} / ${b}</span>`, () => tableHTML(L.filter(r => shown.has(r.k))));
   }).join('') || '<p class="empty">局がありません</p>';
 }
