@@ -106,7 +106,8 @@ const PLAN = (() => {
   // 乱数は使わないので、同じ条件ならいつも同じ順番になる。
   // opt: { start: 出発の局の番号, end: 終着の局の番号 }
   function optimize(ctx, opt = {}) {
-    const n = ctx.n, S = opt.start ?? null, E = opt.end ?? null;
+    const n = ctx.n, ok = v => Number.isInteger(v) && v >= 0 && v < n ? v : null;
+    const S = ok(opt.start), E0 = ok(opt.end), E = E0 === S ? null : E0;
     if (n <= 1) return { order: [0], ...evaluate([0], ctx) };
     const D = [];
     for (let i = 0; i < n; i++) { D.push([]); for (let j = 0; j < n; j++) D[i].push(i === j ? 0 : ctx.dur(i, j) / 60); }

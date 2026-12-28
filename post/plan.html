@@ -117,6 +117,7 @@ const old = store.get(LS.k(KIND, 'plan'), null);
 const plan = Object.assign({ ids: old && Array.isArray(old.ids) ? old.ids : [], start: '', end: '', prof: 'foot-walking', stay: 5, time: '', mh: 42 }, store.get(PKEY, {}));
 let mat = store.get(LS.k(KIND, 'planMat'), null); // 距離の表 { key, ids, durations, distances, src, note }
 let line = null; // 道の形(この表示のあいだだけ)
+plan.ids = [...new Set(plan.ids)];
 const save = () => store.set(PKEY, plan);
 const saveMat = () => store.set(LS.k(KIND, 'planMat'), mat);
 const PROFS = [['foot-walking', '徒歩'], ['cycling-regular', '自転車'], ['driving-car', '車']];
@@ -182,15 +183,19 @@ function addTown(jis) {
 
 // ---- 時刻の計算 ----
 const matKey = () => plan.prof + '|' + [...plan.ids].sort().join(',');
+// 距離の表が「全局×全局」の形になっているか(古い Worker や壊れた保存では違う形になる)
+const square = (M, N) => Array.isArray(M) && M.length === N && M.every(r => Array.isArray(r) && r.length === N);
 function ctxOf() {
   if (!mat || mat.key !== matKey()) return null;
-  const ix = new Map(mat.ids.map((id, i) => [id, i]));
+  const N = mat.ids.length, ix = new Map(mat.ids.map((id, i) => [id, i]));
   const L = plan.ids.map(id => ix.get(id));
-  const C = mat.src === 'crow' ? null : PLAN.crowMatrix(plan.ids.map(id => { const p = pOf(id); return [p.lon, p.lat]; }), plan.prof);
+  if (!square(mat.durations, N) || !square(mat.distances, N) || L.some(i => i == null)) { mat = null; saveMat(); return null; }
+  let C = null;
+  const crowC = () => C || (C = PLAN.crowMatrix(plan.ids.map(id => { const p = pOf(id); return [p.lon, p.lat]; }), plan.prof));
   const [hh, mm] = (plan.time || nowHM()).split(':').map(Number);
   // 行けない組(null)は直線距離で埋める
-  const dur = (a, b) => { const v = mat.durations[L[a]][L[b]]; return v != null ? v : C.durations[a][b]; };
-  const dist = (a, b) => { const v = mat.distances[L[a]][L[b]]; return v != null ? v : C.distances[a][b]; };
+  const dur = (a, b) => { const v = mat.durations[L[a]][L[b]]; return v != null ? v : crowC().durations[a][b]; };
+  const dist = (a, b) => { const v = mat.distances[L[a]][L[b]]; return v != null ? v : crowC().distances[a][b]; };
   return { n: plan.ids.length, dur, dist, start: hh * 60 + mm, stay: +plan.stay || 0, closed: '', lunch: plan.ids.map(id => PLAN.lunchOf(pOf(id).o.lunch)) };
 }
 async function getMatrix() {
@@ -198,8 +203,10 @@ async function getMatrix() {
   if (mat && mat.key === key) return;
   const pts = plan.ids.map(id => { const p = pOf(id); return [p.lon, p.lat]; });
   let M, note = '';
-  try { M = await api('/post/route/matrix', { method: 'POST', body: { profile: plan.prof, points: pts } }); }
-  catch (e) { M = PLAN.crowMatrix(pts, plan.prof); note = e.message; }
+  try {
+    M = await api('/post/route/matrix', { method: 'POST', body: { profile: plan.prof, points: pts } });
+    if (!square(M.durations, pts.length) || !square(M.distances, pts.length)) throw new Error('距離の表の形が違います。worker.js を新しいものでデプロイし直してください');
+  } catch (e) { M = PLAN.crowMatrix(pts, plan.prof); note = e.message; }
   mat = { key, ids: [...plan.ids], durations: M.durations, distances: M.distances, src: M.src, note };
   saveMat();
 }
@@ -209,6 +216,10 @@ async function optimizeRun() {
   try {
     await getMatrix();
     const ctx = ctxOf();
+    if (!ctx) throw new Error('距離の表を作れませんでした。もう一度押してください');
+    // 出発・終着が入れた局にないときは、決めないことにする
+    if (plan.start && !inPlan(plan.start)) plan.start = '';
+    if (plan.end && !inPlan(plan.end)) plan.end = '';
     const r = PLAN.optimize(ctx, { start: plan.start ? plan.ids.indexOf(plan.start) : null, end: plan.end ? plan.ids.indexOf(plan.end) : null });
     plan.ids = r.order.map(i => plan.ids[i]);
     changed(); fitRoute();
@@ -298,7 +309,7 @@ function initMap() {
     const r = s => ['interpolate', ['linear'], ['zoom'], 5, 1.6 * s, 10, 3.5 * s, 14, 6.5 * s];
     map.addLayer({ id: 'pt-o', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['c', 'n']]], paint: { 'circle-radius': r(.6), 'circle-color': '#fff', 'circle-stroke-color': '#9a9a96', 'circle-stroke-width': 1 } });
     map.addLayer({ id: 'pt-v', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['v', 'x']]], paint: { 'circle-radius': r(.55), 'circle-color': '#d7261e', 'circle-opacity': .75, 'circle-stroke-color': '#fff', 'circle-stroke-width': .5 } });
-    map.addLayer({ id: 'pt-u', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 'u'], paint: { 'circle-radius': r(1), 'circle-color': '#1a1a1a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'pt-u', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 'u'], paint: { 'circle-radius': r(.9), 'circle-color': '#4d4d4b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 12, filter: ['==', ['get', 'k'], 'u'], layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['literal', [8, 0]] } });
     map.addSource('route', { type: 'geojson', data: EMPTY, attribution: '経路:© openrouteservice.org by HeiGIT' });
     map.addLayer({ id: 'route-l', type: 'line', source: 'route', filter: ['==', ['get', 't'], 'line'], paint: { 'line-color': '#1f4e9c', 'line-width': 3.5, 'line-opacity': .8 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
@@ -357,7 +368,7 @@ function makeImage(id) {
     c.width = Math.ceil(g.measureText(s).width) + 6 * dpr; c.height = fs + 6 * dpr;
     g.font = `500 ${fs}px system-ui,sans-serif`; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(s, 3 * dpr, c.height / 2);
-    g.fillStyle = '#1a1a1a'; g.fillText(s, 3 * dpr, c.height / 2);
+    g.fillStyle = '#4d4d4b'; g.fillText(s, 3 * dpr, c.height / 2);
   } else return;
   map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: dpr });
 }
