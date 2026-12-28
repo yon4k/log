@@ -12,6 +12,7 @@
 //   POST_DB_ID      テキスト      郵便局DBのID
 //   POST_KV         KVのバインド  郵便局の局マスタの置き場所(/post/master)
 //   IMPORT_ENABLED  テキスト      "1" のときだけ一括登録(/import)を受け付ける。移行が終わったら消す
+//   ORS_KEY         シークレット  openrouteservice の鍵。郵便局の「回る順番」の距離の表・道の形に使う(/post/route/...)
 
 const NOTION_VERSION = '2022-06-28';
 
@@ -163,6 +164,7 @@ async function route(req, env, json, cors) {
   const K = KINDS[kindName];
   if (!K) throw new HttpError(404, '知らないログの種類です(flight / ship / bus / post)');
   if (kindName === 'post' && parts[1] === 'master' && parts.length === 2) return master(req, env, url, json, cors);
+  if (kindName === 'post' && parts[1] === 'route' && parts.length === 3 && m === 'POST') return json(await orsRoute(env, parts[2], await body(req)));
   const db = dbId(env[K.env]);
   if (!db) throw new HttpError(500, `${K.env} が設定されていません`);
   const ctx = { env, K, db };
@@ -324,6 +326,42 @@ async function master(req, env, url, json, cors) {
     return json({ ok: true, meta: { v, count, size: buf.byteLength } });
   }
   throw new HttpError(404, '見つかりません');
+}
+
+// ---- 回る順番:openrouteservice への中継 ----------------------------------
+// 鍵はここだけに置き、ページには出さない。座標はログに出さない。
+const ORS_PROFILES = ['foot-walking', 'driving-car', 'cycling-regular'];
+async function orsRoute(env, what, b) {
+  if (what !== 'matrix' && what !== 'line') throw new HttpError(404, '見つかりません');
+  if (!env.ORS_KEY) throw new HttpError(503, '経路の鍵が設定されていません');
+  const profile = b && b.profile;
+  if (!ORS_PROFILES.includes(profile)) throw new HttpError(400, '手段が正しくありません');
+  const pts = Array.isArray(b.points) ? b.points : [];
+  const max = what === 'matrix' ? 59 : 50;
+  if (pts.length < 2 || pts.length > max) throw new HttpError(400, `地点は2〜${max}にしてください`);
+  const P = pts.map(p => {
+    const lon = Number(p && p[0]), lat = Number(p && p[1]);
+    if (!(lon >= 122 && lon <= 154 && lat >= 20 && lat <= 46)) throw new HttpError(400, '日本の外の座標があります');
+    return [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5];
+  });
+  const url = what === 'matrix' ? `https://api.openrouteservice.org/v2/matrix/${profile}` : `https://api.openrouteservice.org/v2/directions/${profile}/geojson`;
+  const payload = what === 'matrix'
+    ? { locations: P, metrics: ['duration', 'distance'], units: 'm', destinations: P.slice(1).map((_, i) => i + 1) }
+    : { coordinates: P, instructions: false };
+  const r = await fetch(url, { method: 'POST', headers: { 'Authorization': env.ORS_KEY, 'Content-Type': 'application/json', 'Accept': 'application/json, application/geo+json' }, body: JSON.stringify(payload) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 403) throw new HttpError(429, '今日の経路の上限に達しました');
+    if (r.status === 429) throw new HttpError(429, '少し待ってからやり直してください');
+    if (r.status === 401) throw new HttpError(502, '経路の鍵が正しくありません');
+    const msg = data && data.error ? (data.error.message || data.error) : '';
+    throw new HttpError(502, `経路のサービスのエラー(${r.status}) ${typeof msg === 'string' ? msg : ''}`.trim());
+  }
+  if (what === 'matrix') return { durations: data.durations, distances: data.distances, src: 'ors' };
+  const f = data.features && data.features[0];
+  if (!f) throw new HttpError(502, '道の形が返ってきませんでした');
+  const s = (f.properties && f.properties.summary) || {};
+  return { line: f.geometry, distance: s.distance || 0, duration: s.duration || 0, src: 'ors' };
 }
 
 // ---- 変換 ---------------------------------------------------------------
