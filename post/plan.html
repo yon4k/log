@@ -45,11 +45,6 @@
   .grid select,.grid input{font-size:15px;width:100%}
   .pin{display:flex;align-items:center;gap:4px;color:var(--ink)}
   .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
-  .srch{display:flex;gap:6px;margin:0 0 6px}
-  .srch input{flex:1;min-width:0}
-  .found button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
-  .found .ad{font-size:12px;color:var(--sub)}
-  .found button span:last-child{min-width:0;overflow-wrap:anywhere}
   .warn{background:var(--accent-soft);color:var(--accent);border-radius:10px;padding:6px 10px;font-size:13px;margin:4px 0}
   .sum{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px;margin:6px 0;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px}
   .sum b{font-size:16px}
@@ -73,6 +68,12 @@
   .ctl{flex:none;display:flex;gap:3px}
   .ctl button{width:30px;height:30px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-size:12px;cursor:pointer;padding:0;color:var(--sub)}
   .ctl button:disabled{opacity:.3}
+  .grid .wide{grid-column:1 / -1}
+  .op{display:flex;align-items:center;gap:8px;color:var(--ink)}
+  .op input[type=range]{flex:1;width:auto;border:0;padding:0;margin:0;background:none;height:28px;-webkit-appearance:auto;appearance:auto;accent-color:var(--accent)}
+  .op input[type=range]:focus{outline:none}
+  .op b{width:3em;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+  #here{position:absolute;z-index:2;left:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15);color:var(--accent)}
   .hint{font-size:12px;color:var(--sub);margin:6px 2px 0}
   .cr{font-size:11px;color:var(--sub);margin-top:12px;line-height:1.6}
   .empty{color:var(--sub);padding:12px 0}
@@ -80,7 +81,8 @@
   .pp .t{font-weight:700;font-size:15px}
   .pp .s{font-size:12px;color:var(--sub)}
   .pp .b{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-  .pp .b button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .pp .b button{border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .maplibregl-popup-close-button{color:var(--sub);font-size:18px}
   .pp .b button.p{background:var(--accent);border-color:var(--accent);color:#fff}
   .pp .g{display:inline-block;margin-top:6px;font-weight:700}
   .pp .leg{margin-top:4px;font-size:13px}
@@ -95,7 +97,7 @@
 </div></header>
 
 <div id="wrap">
-  <div id="mapbox"><div id="map"></div><div id="status">読み込み中…</div></div>
+  <div id="mapbox"><div id="map"></div><div id="status">読み込み中…</div><button type="button" id="here">現在地</button></div>
   <div id="grip" role="separator" aria-label="地図と一覧の境目(上下に動かすと大きさが変わる)"><span></span></div>
   <div id="panel"></div>
 </div>
@@ -114,7 +116,7 @@ $('#gear').onclick = () => openSettings(() => load());
 // ids:回る順(手で並べ替えた順、または計算した順)。start/end:出発・終着の局(ids の中の局)
 const PKEY = LS.k(KIND, 'plan2');
 const old = store.get(LS.k(KIND, 'plan'), null);
-const plan = Object.assign({ ids: old && Array.isArray(old.ids) ? old.ids : [], start: '', end: '', prof: 'foot-walking', stay: 5, time: '', mh: 42, ordered: false }, store.get(PKEY, {}));
+const plan = Object.assign({ ids: old && Array.isArray(old.ids) ? old.ids : [], start: '', end: '', prof: 'foot-walking', stay: 5, time: '', mh: 42, ordered: false, op: .8 }, store.get(PKEY, {}));
 let mat = store.get(LS.k(KIND, 'planMat'), null); // 距離の表 { key, ids, durations, distances, src, note }
 let line = null; // 道の形(この表示のあいだだけ)
 plan.ids = [...new Set(plan.ids)];
@@ -245,16 +247,16 @@ function renderPanel() {
   const n = plan.ids.length, ctx = n ? ctxOf() : null, r = ctx ? PLAN.evaluate(plan.ids.map((_, i) => i), ctx) : null;
   const opts = sel => `<option value="">決めない</option>` + plan.ids.map(id => `<option value="${esc(id)}"${sel === id ? ' selected' : ''}>${esc(pOf(id).o.name)}</option>`).join('');
   let h = `<div class="ph"><h2>回る順番</h2><span class="muted">${n} 局</span><span class="sz"><button type="button" data-sz="25" aria-label="一覧を大きく">一覧を広く</button><button type="button" data-sz="65" aria-label="地図を大きく">地図を広く</button></span></div>
-  <div class="srch"><input type="search" id="q" placeholder="局名・局番号で探して入れる" enterkeyhint="search"></div><div class="found" id="found"></div>
   <details class="cond"${n && !r ? ' open' : ''}><summary>条件(${esc(PROFS.find(x => x[0] === plan.prof)[1])}・${esc(plan.time || nowHM())}出発・滞在${+plan.stay}分)</summary><div class="grid">
     <label>出発の局<select id="cStart">${opts(plan.start)}</select></label>
     <label>終着の局<select id="cEnd">${opts(plan.end)}</select></label>
     <label>出発の時刻<input type="time" id="cTime" value="${esc(plan.time || nowHM())}" step="300"></label>
     <label>手段<select id="cProf">${PROFS.map(([v, t]) => `<option value="${v}"${plan.prof === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <label>1局の滞在<span class="pin"><input type="number" id="cStay" min="0" max="60" value="${+plan.stay}">分</span></label>
+    <label class="wide">背景の地図の濃さ<span class="op"><input type="range" id="cOp" min="0" max="100" step="5" value="${Math.round(plan.op * 100)}"><b id="cOpV">${Math.round(plan.op * 100)}%</b></span></label>
   </div></details>
   <div class="acts"><button type="button" class="btn primary bigbtn" id="run"${n < 2 ? ' disabled' : ''}>順番を出す</button><button type="button" class="btn" id="line"${n < 2 || !r ? ' disabled' : ''}>道の形</button><button type="button" class="btn" id="clear"${n ? '' : ' disabled'}>全部外す</button></div>`;
-  if (!n) h += `<p class="empty">地図で局を押して「入れる」か、「この市区町村の未訪問を入れる」でまとめて入れてください。</p>`;
+  if (!n) h += `<p class="empty">地図で局を押して「入れる」か、吹き出しの「○○の未訪問を入れる」でまとめて入れてください。</p>`;
   const ord = plan.ordered && r;
   if (ord) {
     if (mat.src === 'crow') h += `<div class="warn">直線距離での目安です${mat.note ? '(' + esc(mat.note) + ')' : ''}</div>`;
@@ -274,18 +276,8 @@ function renderPanel() {
   }).join('') + '</ol>';
   if (ord) h += `<div class="hint">局を押すと、移動の時間・距離と Googleマップの道案内が出ます</div>`;
   h += `<div class="cr">平日として、9:00〜16:00(貯金の窓口)と昼休みで計算した目安です。局によって違うことがあります。<br>経路:© openrouteservice.org by HeiGIT|地図データ:© OpenStreetMap contributors|背景:地理院タイル</div>`;
-  const q = $('#q') ? $('#q').value : '';
   $('#panel').innerHTML = h;
-  if (q) { $('#q').value = q; renderFound(); }
 }
-function renderFound() {
-  const w = plain($('#q').value).split(/\s+/).filter(Boolean);
-  if (!w.length) { $('#found').innerHTML = ''; return; }
-  const L = [];
-  for (const p of P) { const s = plain(p.o.name + ' ' + p.o.code + ' ' + p.o.addr); if (w.every(x => s.includes(x))) { L.push(p); if (L.length >= 8) break; } }
-  $('#found').innerHTML = L.map(p => `<button type="button" data-add="${esc(p.o.id)}"><span>${inPlan(p.o.id) ? '✓' : '+'}</span><span><b>${esc(p.o.name)}</b>${isDone(p) ? ' <span class="ok">訪問済み</span>' : ''}<br><span class="ad">${esc(p.o.addr)}</span></span></button>`).join('') || '<div class="muted">見つかりません</div>';
-}
-
 // ---- 地図 ----
 let map = null, ready = false, popup = null;
 const EMPTY = { type: 'FeatureCollection', features: [] };
@@ -295,7 +287,7 @@ function initMap() {
     container: 'map', center: v.c ? [v.c[1], v.c[0]] : [137.5, 37], zoom: v.z || 5, minZoom: 4, maxZoom: 18,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, attributionControl: { compact: true },
     style: { version: 8, sources: { pale: { type: 'raster', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' } },
-      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'pale', type: 'raster', source: 'pale', paint: { 'raster-opacity': .8, 'raster-fade-duration': 0 } }] },
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'pale', type: 'raster', source: 'pale', paint: { 'raster-opacity': plan.op, 'raster-fade-duration': 0 } }] },
   });
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
@@ -394,6 +386,25 @@ function openPopup(p) {
   });
 }
 
+// ---- 現在地(押したときだけ。計算には使わない)----
+let hereMark = null;
+$('#here').onclick = () => {
+  if (!navigator.geolocation) return toast('この端末では現在地を使えません', true);
+  $('#here').textContent = '探しています…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    $('#here').textContent = '現在地';
+    const ll = [pos.coords.longitude, pos.coords.latitude];
+    if (!hereMark) {
+      const el = document.createElement('div');
+      el.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#8f4a1f;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)';
+      hereMark = new maplibregl.Marker({ element: el });
+    }
+    hereMark.setLngLat(ll).addTo(map);
+    map.easeTo({ center: ll, zoom: Math.max(map.getZoom(), 14) });
+  }, () => { $('#here').textContent = '現在地'; toast('現在地が分かりませんでした(位置情報の許可を確認してください)', true); },
+  { enableHighAccuracy: true, timeout: 10000 });
+};
+
 // ---- 操作 ----
 $('#panel').addEventListener('click', ev => {
   const t = ev.target;
@@ -401,7 +412,6 @@ $('#panel').addEventListener('click', ev => {
   if (t.id === 'line') return lineRun();
   if (t.id === 'clear') { if (confirm('入れた局を全部外しますか?')) { plan.ids = []; plan.start = plan.end = ''; changed(false, true); } return; }
   const sz = t.closest('[data-sz]'); if (sz) return setMH(+sz.dataset.sz);
-  const ad = t.closest('[data-add]'); if (ad) { const id = ad.dataset.add; inPlan(id) ? remove(id) : add(id); const p = pOf(id); if (ready && p) map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 13) }); return; }
   const li = t.closest('li[data-id]'); if (!li) return;
   const id = li.dataset.id, a = t.closest('[data-a]');
   if (a) { if (a.dataset.a === 'up') move(id, -1); else if (a.dataset.a === 'dn') move(id, 1); else remove(id); return; }
@@ -416,8 +426,13 @@ $('#panel').addEventListener('change', ev => {
   else if (t.id === 'cProf') { plan.prof = t.value; changed(); }
   else if (t.id === 'cStay') { plan.stay = Math.max(0, Math.min(60, +t.value || 0)); changed(true); }
 });
-let qT = 0;
-$('#panel').addEventListener('input', ev => { if (ev.target.id === 'q') { clearTimeout(qT); qT = setTimeout(renderFound, 200); } });
+// 背景の地図の濃さ(動かしているあいだも地図に映す)
+$('#panel').addEventListener('input', ev => {
+  if (ev.target.id !== 'cOp') return;
+  plan.op = ev.target.value / 100; $('#cOpV').textContent = ev.target.value + '%';
+  if (ready) map.setPaintProperty('pale', 'raster-opacity', plan.op);
+  save();
+});
 
 // 地図と一覧の境目:つまみを上下に動かす(高さは割合で保存)
 function setMH(pct) { plan.mh = Math.max(12, Math.min(85, pct)); document.documentElement.style.setProperty('--mh', plan.mh + '%'); save(); if (map) map.resize(); }
