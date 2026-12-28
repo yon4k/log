@@ -23,8 +23,10 @@
   .log .h .n small{font-size:13px;font-weight:500;margin-left:2px}
   .log .h .n small:first-child{margin:0 4px 0 0;color:var(--sub)}
   .log .s{font-size:13px;color:var(--sub);margin:4px 0 0 40px}
-  .log .links{display:flex;gap:8px;margin:10px 0 0 40px}
-  .log .links a{font-size:14px;text-decoration:none;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:4px 14px}
+  .log .links{display:flex;gap:6px;margin:10px 0 0 40px}
+  .log .links a{font-size:14px;text-decoration:none;border:1px solid var(--c);color:var(--c);border-radius:999px;padding:4px 12px;white-space:nowrap}
+  /* 狭い画面:ボタンが1行に収まるように、字の下にそろえるのをやめて詰める */
+  @media (max-width:400px){.log .links{margin-left:0;gap:5px}.log .links a{padding:4px 11px}}
   .log .links a.main{background:var(--c);color:#fff}
   .log.soon{opacity:.6}
   .foot{text-align:center;font-size:12px;margin-top:20px}

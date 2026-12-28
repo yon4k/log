@@ -315,6 +315,9 @@ function initMap() {
     map.addLayer({ id: 'pt-v', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['v', 'x']]], paint: { 'circle-radius': r(.55), 'circle-color': '#c8b6a6', 'circle-stroke-color': '#fff', 'circle-stroke-width': .5 } });
     map.addLayer({ id: 'pt-u', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 'u'], paint: { 'circle-radius': r(.9), 'circle-color': '#5b4b40', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 12, filter: ['==', ['get', 'k'], 'u'], layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['literal', [8, 0]] } });
+    // 昼休みのある局:点の下に昼休みの始まり(「12:00〜」)を出す。順番を出す前から見える
+    map.addLayer({ id: 'lunch', type: 'symbol', source: 'pts', minzoom: 10, filter: ['all', ['==', ['get', 'k'], 'u'], ['!=', ['get', 'ln'], '']],
+      layout: { 'icon-image': ['concat', 'h:', ['get', 'ln']], 'icon-anchor': 'top', 'icon-offset': ['interpolate', ['linear'], ['zoom'], 10, ['literal', [0, 3]], 14, ['literal', [0, 6]]] } });
     map.addSource('route', { type: 'geojson', data: EMPTY, attribution: '経路:© openrouteservice.org by HeiGIT' });
     map.addLayer({ id: 'route-l', type: 'line', source: 'route', filter: ['==', ['get', 't'], 'line'], paint: { 'line-color': '#8f4a1f', 'line-width': 3.5, 'line-opacity': .7 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
     map.addLayer({ id: 'route-n', type: 'symbol', source: 'route', filter: ['==', ['get', 't'], 'pt'], layout: { 'icon-image': ['concat', 'r:', ['get', 'c'], ':', ['get', 'n']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['-', 0, ['get', 'i']] } });
@@ -334,7 +337,7 @@ function initMap() {
     if (p) openPopup(p);
   });
 }
-const ptsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i, nm: p.k === 'u' ? short(p.o.name) : '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
+const ptsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i, nm: p.k === 'u' ? short(p.o.name) : '', ln: p.k === 'u' && PLAN.lunchOf(p.o.lunch) ? p.o.lunch.split('-')[0] : '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
 function draw() {
   if (!ready) return;
   const F = [], cs = plan.ids.map(id => { const p = pOf(id); return p ? [p.lon, p.lat] : null; }).filter(Boolean);
@@ -367,6 +370,14 @@ function makeImage(id) {
     else { g.fillStyle = col === 'd' ? '#c8b6a6' : col === 'g' ? '#a89f97' : '#8f4a1f'; g.fill(); g.lineWidth = 2 * dpr; g.strokeStyle = '#fff'; g.stroke(); }
     g.font = `800 ${fs}px system-ui,sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(n, 1.5 * dpr + w / 2, 1.5 * dpr + h / 2 + .5 * dpr);
+  } else if (id.startsWith('h:')) {
+    // 昼休みの始まり:茶色の小さな字に白い縁取り
+    const s = id.slice(2) + '〜', fs = 10 * dpr;
+    g.font = `700 ${fs}px system-ui,sans-serif`;
+    c.width = Math.ceil(g.measureText(s).width) + 6 * dpr; c.height = fs + 6 * dpr;
+    g.font = `700 ${fs}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(s, c.width / 2, c.height / 2);
+    g.fillStyle = '#8f4a1f'; g.fillText(s, c.width / 2, c.height / 2);
   } else if (id.startsWith('l:')) {
     const s = id.slice(2), fs = 11 * dpr;
     g.font = `500 ${fs}px system-ui,sans-serif`;
