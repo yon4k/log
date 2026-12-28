@@ -344,9 +344,11 @@ async function orsRoute(env, what, b) {
     if (!(lon >= 122 && lon <= 154 && lat >= 20 && lat <= 46)) throw new HttpError(400, '日本の外の座標があります');
     return [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5];
   });
-  const url = what === 'matrix' ? `https://api.openrouteservice.org/v2/matrix/${profile}` : `https://api.openrouteservice.org/v2/directions/${profile}/geojson`;
+  // 問い合わせ先は api.heigit.org(api.openrouteservice.org は 2026-09-28 に止まり、410 を返す)
+  const ORS = 'https://api.heigit.org/openrouteservice/v2';
+  const url = what === 'matrix' ? `${ORS}/matrix/${profile}` : `${ORS}/directions/${profile}/geojson`;
   const payload = what === 'matrix'
-    ? { locations: P, metrics: ['duration', 'distance'], units: 'm', destinations: P.slice(1).map((_, i) => i + 1) }
+    ? { locations: P, metrics: ['duration', 'distance'], units: 'm' } // 全地点×全地点(59×59=3,481で上限3,500に収まる)
     : { coordinates: P, instructions: false };
   const r = await fetch(url, { method: 'POST', headers: { 'Authorization': env.ORS_KEY, 'Content-Type': 'application/json', 'Accept': 'application/json, application/geo+json' }, body: JSON.stringify(payload) });
   const data = await r.json().catch(() => ({}));

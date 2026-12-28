@@ -27,6 +27,8 @@ a{color:var(--accent)}
 .top h1{white-space:nowrap}
 /* メニューが3つあるとき(郵便局)は、狭い画面で詰める */
 @media (max-width:420px){.top nav.n3{gap:0}.top nav.n3 a{padding:5px 7px;font-size:13px}.top nav.n3 ~ .icon-btn{padding:5px 4px}.top .in:has(nav.n3) h1 svg{display:none}.top .in:has(nav.n3) h1{gap:3px;font-size:17px}}
+/* 4つのメニュー(郵便局):狭い画面では詰め、題の「郵便局」を外す */
+@media (max-width:520px){.top nav.n4{gap:0}.top nav.n4 a{padding:5px 6px;font-size:13px}.top nav.n4 ~ .icon-btn{padding:5px 3px}.top .in:has(nav.n4) h1 svg{display:none}.top .in:has(nav.n4) h1{gap:3px;font-size:17px}}
 .icon-btn{padding:5px 8px;display:inline-flex;align-items:center}
 .icon-btn svg{width:20px;height:20px}
 

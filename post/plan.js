@@ -58,7 +58,8 @@ const PLAN = (() => {
   // ---- 営業時間(分で数える。9:00 = 540) ----
   const OPEN = 9 * 60, CLOSE = 16 * 60;
   const toMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
-  const hm = t => `${Math.floor(t / 60)}:${pad(Math.round(t) % 60)}`;
+  // 時刻の表示。24時を過ぎたら「翌」を付ける
+  const hm = t => { const m = Math.round(t), d = Math.floor(m / 1440), r = m - d * 1440; return `${d > 0 ? '翌' : ''}${Math.floor(r / 60)}:${pad(r % 60)}`; };
   function lunchOf(s) {
     const m = /^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/.exec(s || '');
     return m ? [toMin(m[1]), toMin(m[2])] : null;
@@ -72,70 +73,94 @@ const PLAN = (() => {
   }
 
   // ---- 順番の評価 ----
-  // ctx: { n: 局の数, dur(i, j): 地点iから局jへの秒(i=0は出発地、局は1..n), start: 出発の分, stay: 滞在の分,
-  //        closed: 休みの日なら理由, lunch: [局ごとの昼休み] (lunch[j-1]) }
-  const LATE = 180; // 間に合わない局1つあたりの減点(分)
+  // 地点は 0..n-1(全部が郵便局)。order は回る順。最初の局には出発の時刻に着く。
+  // ctx: { n, dur(i, j): 秒, start: 出発の分, stay: 滞在の分, closed: 休みなら理由, lunch: [局ごとの昼休み] }
+  const LATE = 600; // 間に合わない局1つあたりの減点(分)
+  const WAITW = .5; // 待ち時間の重み(移動より軽く見る)
   function evaluate(order, ctx) {
-    let t = ctx.start, prev = 0, late = 0;
+    let t = ctx.start, prev = -1, late = 0, move = 0, waitAll = 0;
     const legs = [];
     for (const j of order) {
-      const mv = ctx.dur(prev, j) / 60;
+      const mv = prev < 0 ? 0 : ctx.dur(prev, j) / 60;
       const arr = t + mv;
       let wait = 0, why = '', ok = true;
       if (ctx.closed) { ok = false; why = ctx.closed; }
       else {
-        const o = nextOpen(arr, ctx.lunch[j - 1]);
+        const o = nextOpen(arr, ctx.lunch[j]);
         if (o.t == null) { ok = false; why = '間に合わない'; }
         else { wait = o.t - arr; why = o.why; }
       }
       if (!ok) late++;
       const dep = arr + wait + ctx.stay;
       legs.push({ j, move: mv, arr, wait, why, ok, dep });
-      t = dep; prev = j;
+      move += mv; waitAll += wait; t = dep; prev = j;
     }
-    return { score: t - ctx.start + late * LATE, end: t, late, legs };
+    // 良さ:間に合わない局が少ないこと → 移動が短いこと → 待ちが短いこと
+    return { score: late * LATE + move + waitAll * WAITW, end: t, late, move, wait: waitAll, legs };
   }
 
   // ---- 順番の探し方 ----
-  // 近くて開いている局を順に選んで最初の順番を作り、組み替えで良くする。最初の選び方を変えて何回かやる。
+  // 1. 移動時間だけを見て、近い局をたどる順番を、どの局から始めた場合も作る(出発が決まっていればその局から)
+  // 2. 短かったものを、区間を逆にする・1〜3局をまとめて移す、で組み替える
+  // 3. 営業時間も入れた良さで、もう一度組み替える。いちばん良いものを選ぶ
+  // 乱数は使わないので、同じ条件ならいつも同じ順番になる。
+  // opt: { start: 出発の局の番号, end: 終着の局の番号 }
   function optimize(ctx, opt = {}) {
-    const first = opt.first || [], last = opt.last || [];
-    const free = [];
-    for (let j = 1; j <= ctx.n; j++) if (!first.includes(j) && !last.includes(j)) free.push(j);
-    const tries = opt.tries || (ctx.n > 30 ? 2 : 5);
-    let rnd = 1;
-    const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
-    const full = mid => [...first, ...mid, ...last];
-    const sc = mid => evaluate(full(mid), ctx).score;
-    let best = null;
-    for (let k = 0; k < tries; k++) {
-      // 1. 最初の順番:点数がいちばん増えない局を順に足す(2回目からは上位3つから選ぶ)
-      const mid = [], left = new Set(free);
+    const n = ctx.n, S = opt.start ?? null, E = opt.end ?? null;
+    if (n <= 1) return { order: [0], ...evaluate([0], ctx) };
+    const D = [];
+    for (let i = 0; i < n; i++) { D.push([]); for (let j = 0; j < n; j++) D[i].push(i === j ? 0 : ctx.dur(i, j) / 60); }
+    const travel = o => { let s = 0; for (let k = 1; k < o.length; k++) s += D[o[k - 1]][o[k]]; return s; };
+    const full = o => evaluate(o, ctx).score;
+    // 動かしてよい範囲(出発・終着は端に固定)
+    const lo = S != null ? 1 : 0, hiOf = o => E != null ? o.length - 2 : o.length - 1;
+    function nn(first) {
+      const o = [first], left = new Set([...Array(n).keys()].filter(j => j !== first && j !== E));
       while (left.size) {
-        const cand = [...left].map(j => [j, sc([...mid, j])]).sort((a, b) => a[1] - b[1]);
-        const pick = k === 0 ? cand[0] : cand[Math.min(cand.length - 1, Math.floor(rand() * 3))];
-        mid.push(pick[0]); left.delete(pick[0]);
+        const p = o[o.length - 1];
+        let b = -1, bd = Infinity;
+        for (const j of left) if (D[p][j] < bd) { bd = D[p][j]; b = j; }
+        o.push(b); left.delete(b);
       }
-      // 2. 組み替え:区間を逆にする・1局を移す・隣と入れ替える
-      let cur = mid, cs = sc(cur), better = true, guard = 0;
-      const L = cur.length;
-      while (better && guard++ < 50) {
-        better = false;
-        for (let a = 0; a < L - 1; a++) for (let b = a + 1; b < L; b++) {
-          const x = [...cur.slice(0, a), ...cur.slice(a, b + 1).reverse(), ...cur.slice(b + 1)], s = sc(x);
-          if (s < cs - 1e-9) { cur = x; cs = s; better = true; }
-        }
-        for (let a = 0; a < L; a++) for (let b = 0; b < L; b++) {
-          if (a === b) continue;
-          const x = [...cur]; const [v] = x.splice(a, 1); x.splice(b, 0, v);
-          const s = sc(x);
-          if (s < cs - 1e-9) { cur = x; cs = s; better = true; }
-        }
-      }
-      if (!best || cs < best.cs) best = { cur, cs };
+      if (E != null && E !== first) o.push(E);
+      return o;
     }
-    const order = full(best.cur);
-    return { order, ...evaluate(order, ctx) };
+    function improve(o, f) {
+      let cur = o, cs = f(cur), better = true, guard = 0;
+      while (better && guard++ < 100) {
+        better = false;
+        const hi = hiOf(cur);
+        // 区間を逆にする
+        for (let a = lo; a < hi; a++) for (let b = a + 1; b <= hi; b++) {
+          const x = cur.slice(0, a).concat(cur.slice(a, b + 1).reverse(), cur.slice(b + 1)), s = f(x);
+          if (s < cs - 1e-9) { cur = x; cs = s; better = true; }
+        }
+        // 1〜3局をまとめて別の位置へ移す(向きはそのまま・逆向き)
+        for (let len = 1; len <= 3; len++) for (let a = lo; a + len - 1 <= hi; a++) {
+          const seg = cur.slice(a, a + len), rest = cur.slice(0, a).concat(cur.slice(a + len));
+          const rhi = E != null ? rest.length - 1 : rest.length;
+          for (let b = lo; b <= rhi; b++) {
+            if (b === a) continue;
+            for (const sg of len > 1 ? [seg, [...seg].reverse()] : [seg]) {
+              const x = rest.slice(0, b).concat(sg, rest.slice(b)), s = f(x);
+              if (s < cs - 1e-9) { cur = x; cs = s; better = true; break; }
+            }
+            if (better) break;
+          }
+          if (better) break;
+        }
+      }
+      return [cur, cs];
+    }
+    const firsts = S != null ? [S] : [...Array(n).keys()].filter(j => j !== E || n === 1);
+    const cands = firsts.map(nn).map(o => [o, travel(o)]).sort((a, b) => a[1] - b[1]).slice(0, 4);
+    let best = null;
+    for (const [o] of cands) {
+      const [o1] = improve(o, travel);
+      const [o2, s2] = improve(o1, full);
+      if (!best || s2 < best[1]) best = [o2, s2];
+    }
+    return { order: best[0], ...evaluate(best[0], ctx) };
   }
 
   // ---- 直線距離の目安 ----
@@ -145,12 +170,12 @@ const PLAN = (() => {
     const h = Math.sin(dl / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dn / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  // ORS と同じ形(行:全地点、列:局だけ)の表を直線距離で作る
+  // ORS と同じ形(全地点×全地点)の表を直線距離で作る
   function crowMatrix(points, profile) {
     const v = SPEED[profile] * 1000 / 3600, D = [], T = [];
     for (let i = 0; i < points.length; i++) {
       D.push([]); T.push([]);
-      for (let j = 1; j < points.length; j++) { const d = crow(points[i], points[j]) * 1.3; D[i].push(d); T[i].push(d / v); }
+      for (let j = 0; j < points.length; j++) { const d = crow(points[i], points[j]) * 1.3; D[i].push(d); T[i].push(d / v); }
     }
     return { distances: D, durations: T, src: 'crow' };
   }

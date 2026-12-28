@@ -46,7 +46,6 @@
   #focus[hidden]{display:none}
   #focus b{font-weight:700}
   #focus b.full{color:#fff;background:var(--accent);border-radius:999px;padding:0 7px;font-size:12px;margin-left:2px}
-  #focus button.padd{width:auto;padding:0 10px;font-size:12px;background:#1f4e9c}
   #focus button{border:0;background:var(--accent);color:#fff;border-radius:999px;width:24px;height:24px;font-size:14px;line-height:1;cursor:pointer;padding:0}
   #found .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:6px 10px;margin-bottom:4px;cursor:pointer;color:var(--ink);font-size:14px}
   #found .pick small{display:block;color:var(--sub);font-size:12px}
@@ -54,41 +53,6 @@
   .foot{position:absolute;z-index:2;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));right:118px;font-size:13px;background:rgba(255,255,255,.92);border-radius:10px;padding:5px 10px;box-shadow:0 1px 3px rgba(0,0,0,.15);color:var(--sub)}
   .foot b{color:var(--ink);font-variant-numeric:tabular-nums}
   .foot b.v{color:#d7261e}
-  #planBar{position:absolute;z-index:3;left:8px;bottom:calc(52px + env(safe-area-inset-bottom))}
-  #planBar button{background:#1f4e9c;color:#fff;border:0;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
-  #plan{position:absolute;z-index:4;left:0;right:0;bottom:0;max-height:58%;overflow:auto;background:#fff;border-radius:14px 14px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.18);padding:10px 12px calc(12px + env(safe-area-inset-bottom));font-size:14px}
-  #plan .ph{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-  #plan .ph .x{margin-left:auto;background:none;border:1px solid var(--line);border-radius:999px;padding:3px 12px;font:inherit;font-size:13px;cursor:pointer}
-  #plan .pf{display:flex;flex-direction:column;gap:6px}
-  #plan label{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:2px;flex:1}
-  #plan select,#plan input{font-size:15px}
-  #plan .prow{display:flex;gap:8px}
-  #plan .pin{display:flex;align-items:center;gap:4px;color:var(--ink)}
-  #plan .pin input{width:5em}
-  #plan .pstart{font-size:13px}
-  #plan .psearch{display:flex;gap:6px}#plan .psearch input{flex:1}
-  #plan .pg{display:block;width:100%;text-align:left;margin-top:4px;background:#f4f4f2;border:0;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;cursor:pointer}
-  #plan .pbtn{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
-  #plan .pbtn button,#plan [data-p=pick],#plan [data-p=geo]{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
-  #plan .pbtn .primary{background:#1f4e9c;border-color:#1f4e9c;color:#fff}
-  #plan button:disabled{opacity:.5}
-  #plan .pwarn{background:#fff4e5;color:#8a4b00;border-radius:8px;padding:5px 8px;font-size:13px}
-  #plan .psum{background:#f2f5fb;border-radius:10px;padding:8px 10px;margin:6px 0;display:flex;flex-direction:column;gap:3px}
-  #plan .late{color:#b3261e}
-  #plan .plist{list-style:none;margin:0;padding:0}
-  #plan .plist li{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
-  #plan .pn{flex:none;width:24px;height:24px;border-radius:12px;background:#1f4e9c;color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
-  #plan .pb{flex:1;min-width:0}
-  #plan .pnm{font-weight:600}
-  #plan .pd{font-size:13px}
-  #plan .pt{display:inline-block;font-size:11px;background:#eef1f7;border-radius:6px;padding:0 6px;margin-left:2px}
-  #plan .pt.late{background:#fde8e7}
-  #plan .pt.v{background:#fde3e1;color:#a3130d}
-  #plan .pa{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;align-items:center}
-  #plan .pa button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer}
-  #plan .pa button.on{background:#1f4e9c;border-color:#1f4e9c;color:#fff}
-  #plan .pa a{font-size:12px}
-  #plan .pcr{font-size:11px;color:var(--sub);margin-top:8px;line-height:1.5}
   .foot:empty{display:none}
   #here{position:absolute;z-index:2;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15);font-family:inherit}
   #status{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,255,255,.95);border-radius:10px;padding:8px 14px;font-size:13px;color:var(--sub);box-shadow:0 1px 4px rgba(0,0,0,.2);max-width:80%}
@@ -106,7 +70,7 @@
 <body class="k-post">
 <header class="top"><div class="in">
   <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>郵便局</h1>
-  <nav class="n3"><a href="./">記録</a><a href="view.html">振り返り</a><a class="on" href="map.html">地図</a></nav>
+  <nav class="n4"><a href="./">記録</a><a href="view.html">振り返り</a><a class="on" href="map.html">地図</a><a href="plan.html">計画</a></nav>
   <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
 </div></header>
 
@@ -127,8 +91,6 @@
     <div id="found"></div>
   </div>
   <div class="foot" id="count"></div>
-  <div id="planBar" hidden></div>
-  <div id="plan" hidden></div>
   <button type="button" id="here">現在地</button>
   <div id="status">地図を読み込み中…</div>
 </div>
@@ -293,15 +255,13 @@ function initMap() {
     // 全局訪問の市区町村名(1市区町村に1つ。境界の内側の点に置く)。いちばん上に、必ず出す
     map.addLayer({ id: 'full-n', type: 'symbol', source: 'full-n', minzoom: 7, layout: { 'icon-image': ['concat', 't:', ['get', 'n']], 'symbol-sort-key': ['get', 's'], 'icon-allow-overlap': true } });
     ready = true;
-    planInit();
     applyShown(); applyBg(); applyFocus(); applyFull(); if (!AIM.jis && focus) setFocus(focus.j); aim(); renderCount();
   });
-  map.on('styleimagemissing', ev => { if (map.hasImage(ev.id)) return; if (ev.id.startsWith('p:')) makePlanImage(ev.id); else makeImage(ev.id); });
+  map.on('styleimagemissing', ev => { if (!map.hasImage(ev.id)) makeImage(ev.id); });
   map.on('moveend', () => { saveView(); renderCount(); });
   // 押した場所の近くの点(上に描いている訪問済みを優先)
   map.on('click', ev => {
     if (!ready) return;
-    if (typeof planPickHandler === 'function' && planPickHandler(ev)) return;
     const pad = 10, fs = map.queryRenderedFeatures([[ev.point.x - pad, ev.point.y - pad], [ev.point.x + pad, ev.point.y + pad]], { layers: TAP() });
     if (!fs.length) return;
     const near = f => { const q = map.project(f.geometry.coordinates); return (q.x - ev.point.x) ** 2 + (q.y - ev.point.y) ** 2; };
@@ -406,7 +366,7 @@ function applyFocus() {
   // その市区町村の訪問局数(めぐりの対象のうち訪問済み / 対象)
   let fv = 0, fa = 0;
   if (focus) for (const p of P) if (p.o && p.o.jis === focus.j && (p.k === 'u' || p.k === 'v')) { fa++; if (p.k === 'v') fv++; }
-  $('#focus').innerHTML = focus ? `<span><b>${esc(focus.n)}</b> 訪問 <b>${fv}</b> / ${fa} 局${fa && fv === fa ? ' <b class="full">全局訪問</b>' : ''}</span>${fa > fv ? '<button type="button" class="padd" data-planadd="1">未訪問を順番に</button>' : ''}<button type="button" class="fx" aria-label="絞り込みをやめる">×</button>` : '';
+  $('#focus').innerHTML = focus ? `<span><b>${esc(focus.n)}</b> 訪問 <b>${fv}</b> / ${fa} 局${fa && fv === fa ? ' <b class="full">全局訪問</b>' : ''}</span><button type="button" class="fx" aria-label="絞り込みをやめる">×</button>` : '';
   if (!ready) return;
   if (!focus) { map.getSource('fmask').setData(EMPTY); map.getSource('fline').setData(EMPTY); }
   // ほかの市区町村の局は薄くする
@@ -415,7 +375,7 @@ function applyFocus() {
   map.setPaintProperty('num', 'icon-opacity', op);
   map.setPaintProperty('lab', 'icon-opacity', focus ? ['case', ['==', ['get', 'j'], focus.j], 1, 0] : 1);
 }
-$('#focus').addEventListener('click', ev => { if (ev.target.closest('[data-planadd]')) return planAddTown(); if (ev.target.closest('.fx')) setFocus(null); });
+$('#focus').addEventListener('click', ev => { if (ev.target.closest('.fx')) setFocus(null); });
 
 // ---- 吹き出し ----
 function popupHTML(p) {
@@ -437,9 +397,8 @@ function popupHTML(p) {
     L.push(`<div><b>訪問済み</b> ${e.no ? '#' + e.no + '・' : ''}${esc(e.date)}${af.st !== '営業中' && af.st !== '不明' ? `(その後 ${esc(af.st)})` : ''}</div>`);
     L.push(`<a class="go" href="#" onclick="goEdit('${esc(e.id)}');return false">記録を編集する</a>`);
   } else if (o && isTarget(o)) {
-    L.push(`<div>まだ訪問していません</div><a class="go" href="#" onclick="if(confirm('この局の訪問を記録しますか?'))goNew('${esc(o.id)}');return false">この局を記録する</a>`);
+    L.push(`<div>まだ訪問していません</div>`);
   }
-  if (o && typeof planLink === 'function') L.push(planLink(o));
   if (o && o.jis && (!focus || focus.j !== o.jis)) L.push(`<div><a class="go" href="#" onclick="popup.remove();setFocus('${esc(o.jis)}',true);return false">${esc(o.town)}だけ見る</a></div>`);
   const where = e && e.lat != null ? '' : o && o.pos ? o.pos : '';
   if (/町名まで|違うかも/.test(where)) L.push(`<div class="sub" style="font-size:11px;margin-top:4px">位置はおおよそです(${esc(where)})</div>`);
@@ -524,7 +483,6 @@ $('#found').addEventListener('click', ev => {
 function renderAll() {
   build();
   if (ready) { map.getSource('pts').setData(pointsGeo()); applyFull(); applyFocus(); aim(); renderCount(); }
-  if (Master.list.length && typeof planCheck === 'function') planCheck();
   const st = $('#status');
   if (Master.list.length && !Master.list.some(o => o.lat != null)) st.textContent = '局マスタに位置がありません。管理ページから新しい局マスタを送ってください';
   else if (Master.list.length) st.textContent = '';
@@ -545,258 +503,6 @@ async function load(full = false) {
   if (await Master.loadSaved()) renderAll();
   if (needsSetup()) openSettings(() => load()); else load();
 })();
-</script>
-<script src="plan.js"></script>
-<script>
-// ---- 回る順番の目安(計算は plan.js、道の表は Worker 経由で openrouteservice) ----
-const PLANKEY = LS.k(KIND, 'plan');
-const PROFS = [['foot-walking', '徒歩'], ['cycling-regular', '自転車'], ['driving-car', '車']];
-const pad2 = n => String(n).padStart(2, '0');
-const nowHM = () => { const d = new Date(), m = Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5; return `${pad2(Math.floor(m / 60) % 24)}:${pad2(m % 60)}`; };
-const plan = Object.assign({ ids: [], first: [], last: [], start: { type: 'here' }, prof: 'foot-walking', stay: 5, time: '', res: null, open: false }, store.get(PLANKEY, {}));
-delete plan.date; // 日付と休みの日の判定はやめた(いつも平日として計算する)
-let planCache = null, planPicking = false;
-const savePlan = () => store.set(PLANKEY, plan);
-const pOf = id => P.find(p => p.o && p.o.id === id);
-const pName = p => p.o ? p.o.name : (p.e && p.e.name) || '';
-const inPlan = id => plan.ids.includes(id);
-
-// 吹き出しの「順番に入れる」
-function planLink(o) {
-  return `<div><a class="go" href="#" onclick="planToggle('${esc(o.id)}');return false">${inPlan(o.id) ? '回る順番から外す' : '回る順番に入れる'}</a></div>`;
-}
-function planToggle(id) {
-  if (inPlan(id)) planRemove(id);
-  else { if (plan.ids.length >= 58) return toast('入れられるのは58局までです', true); plan.ids.push(id); planChanged(); }
-  if (popup) popup.remove();
-}
-function planRemove(id) {
-  plan.ids = plan.ids.filter(x => x !== id); plan.first = plan.first.filter(x => x !== id); plan.last = plan.last.filter(x => x !== id);
-  if (plan.start.type === 'office' && plan.start.id === id) plan.start = { type: 'here' };
-  planChanged();
-}
-// 絞り込み中の市区町村の、めぐりの対象で未訪問の局をまとめて入れる
-function planAddTown() {
-  if (!focus) return;
-  const L = P.filter(p => p.k === 'u' && p.o && p.o.jis === focus.j && !inPlan(p.o.id));
-  const room = 58 - plan.ids.length;
-  if (!L.length) return toast('入れる局がありません');
-  L.slice(0, room).forEach(p => plan.ids.push(p.o.id));
-  toast(L.length > room ? `58局までなので ${room} 局だけ入れました` : `${L.length} 局を入れました`, L.length > room);
-  plan.open = true; $('#plan').hidden = false; planChanged();
-}
-// 局や条件が変わったら、前の結果は消す
-function planChanged() { plan.res = null; planCache = planCache; savePlan(); renderPlan(); drawPlan(); }
-
-// ---- 出発地 ----
-function startText() {
-  const s = plan.start;
-  if (s.type === 'here') return '現在地';
-  if (s.type === 'office') { const p = pOf(s.id); return p ? pName(p) : '(局が見つかりません)'; }
-  return s.name || '地図で押した場所';
-}
-function getStart() {
-  const s = plan.start;
-  if (s.type === 'office') { const p = pOf(s.id); if (!p) throw new Error('出発地の局が見つかりません'); return Promise.resolve([p.lon, p.lat]); }
-  if (s.type === 'pt' && s.lon != null) return Promise.resolve([s.lon, s.lat]);
-  if (s.type === 'pt') throw new Error('出発地を地図で押してください');
-  return new Promise((res, rej) => {
-    if (!navigator.geolocation) return rej(new Error('現在地を使えません'));
-    navigator.geolocation.getCurrentPosition(g => res([g.coords.longitude, g.coords.latitude]), () => rej(new Error('現在地が取れませんでした')), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
-  });
-}
-// 地図で押して出発地を決める(map.html の click から呼ばれる)
-function planPickHandler(ev) {
-  if (!planPicking) return false;
-  planPicking = false;
-  plan.start = { type: 'pt', lon: +ev.lngLat.lng.toFixed(5), lat: +ev.lngLat.lat.toFixed(5), name: '地図で押した場所' };
-  $('#plan').hidden = false; planChanged(); drawPlan();
-  return true;
-}
-async function geoSearch(q) {
-  const r = await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q));
-  if (!r.ok) throw new Error('住所検索に失敗しました');
-  return (await r.json()).slice(0, 5).map(f => ({ name: f.properties.title, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }));
-}
-
-// ---- 計算 ----
-async function planRun() {
-  const L = plan.ids.map(pOf).filter(Boolean);
-  if (!L.length) return toast('局を入れてください', true);
-  $('#pRun').disabled = true; $('#pRun').textContent = '計算中…';
-  try {
-    const st = await getStart();
-    const pts = [st, ...L.map(p => [+p.lon, +p.lat])];
-    const key = plan.prof + JSON.stringify(pts);
-    let M, note = '';
-    if (planCache && planCache.key === key) M = planCache.M;
-    else {
-      try { M = await api('/post/route/matrix', { method: 'POST', body: { profile: plan.prof, points: pts } }); }
-      catch (e) { M = PLAN.crowMatrix(pts, plan.prof); note = e.message; }
-      planCache = { key, M };
-    }
-    // 行けない組(null)は直線距離で埋める
-    const C = M.src === 'crow' ? M : PLAN.crowMatrix(pts, plan.prof);
-    const dur = (i, j) => M.durations[i][j - 1] != null ? M.durations[i][j - 1] : C.durations[i][j - 1];
-    const dist = (i, j) => M.distances[i][j - 1] != null ? M.distances[i][j - 1] : C.distances[i][j - 1];
-    const idx = id => L.findIndex(p => p.o.id === id) + 1;
-    const [hh, mm] = (plan.time || nowHM()).split(':').map(Number);
-    const ctx = { n: L.length, dur, start: hh * 60 + mm, stay: +plan.stay || 0, closed: '', lunch: L.map(p => PLAN.lunchOf(p.o.lunch)) };
-    const r = PLAN.optimize(ctx, { first: plan.first.map(idx).filter(i => i > 0), last: plan.last.map(idx).filter(i => i > 0) });
-    let prev = 0;
-    const legs = r.legs.map(l => { const d = dist(prev, l.j); const x = { id: L[l.j - 1].o.id, from: prev ? L[prev - 1].o.id : null, move: l.move, dist: d, arr: l.arr, wait: l.wait, why: l.why, ok: l.ok, dep: l.dep }; prev = l.j; return x; });
-    plan.res = { at: Date.now(), start: st, startName: startText(), src: M.src, note, end: r.end, late: r.late, legs, line: null };
-    savePlan(); renderPlan(); drawPlan(true);
-  } catch (e) { toast(e.message, true); }
-  finally { $('#pRun').disabled = false; $('#pRun').textContent = '順番を出す'; }
-}
-async function planLine() {
-  const R = plan.res;
-  if (!R) return;
-  const pts = [R.start, ...R.legs.map(l => { const p = pOf(l.id); return [+p.lon, +p.lat]; })];
-  if (pts.length > 50) return toast('道の形は50地点までです', true);
-  $('#pLine').disabled = true;
-  try {
-    const d = await api('/post/route/line', { method: 'POST', body: { profile: plan.prof, points: pts } });
-    R.line = d.line; savePlan(); drawPlan();
-  } catch (e) { toast(e.message, true); }
-  finally { $('#pLine').disabled = false; }
-}
-
-// ---- 表示 ----
-const mins = m => m >= 60 ? `${Math.floor(m / 60)}時間${Math.round(m % 60)}分` : `${Math.round(m)}分`;
-const km = d => d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm';
-function renderPlan() {
-  const n = plan.ids.length;
-  $('#planBar').hidden = !n || !$('#plan').hidden;
-  $('#planBar').innerHTML = `<button type="button" id="planOpenBtn">回る順番 <b>${n}</b> 局</button>`;
-  if (!n) { $('#plan').hidden = true; return; }
-  const R = plan.res, st = plan.start.type;
-  const offices = plan.ids.map(pOf).filter(Boolean);
-  let h = `<div class="ph"><b>回る順番</b><span class="muted">${n} 局</span><button type="button" class="x" data-p="close" aria-label="たたむ">たたむ</button></div>
-  <div class="pf">
-    <label>出発地<select id="pStart">${[['here', '現在地'], ['pt', '地図で押す'], ['search', '住所・駅名で探す'], ['office', '入れた局から']].map(([v, t]) => `<option value="${v}"${(st === v || (v === 'search' && st === 'pt' && plan.start.name && plan.start.name !== '地図で押した場所')) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-    <div id="pStartSub"></div>
-    <div class="pstart">出発:<b>${esc(startText())}</b></div>
-    <div class="prow"><label>出発の時刻<input type="time" id="pTime" value="${esc(plan.time || nowHM())}" step="300"></label><label>手段<select id="pProf">${PROFS.map(([v, t]) => `<option value="${v}"${plan.prof === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
-    <div class="prow"><label>1局の滞在<span class="pin"><input type="number" id="pStay" min="0" max="60" value="${+plan.stay}">分</span></label><span style="flex:1"></span></div>
-    <div class="pbtn"><button type="button" class="primary" id="pRun">順番を出す</button><button type="button" id="pLine"${R ? '' : ' disabled'}>道の形を出す</button><button type="button" data-p="clear">全部外す</button></div>
-  </div>`;
-  if (R) {
-    const mv = R.legs.reduce((a, l) => a + l.move, 0), ds = R.legs.reduce((a, l) => a + l.dist, 0), wt = R.legs.reduce((a, l) => a + l.wait, 0);
-    h += `<div class="psum">${R.src === 'crow' ? `<div class="pwarn">直線距離での目安です${R.note ? '(' + esc(R.note) + ')' : ''}</div>` : ''}
-      <div>移動 <b>${mins(mv)}</b>・<b>${km(ds)}</b> / 滞在 ${mins(R.legs.length * (+plan.stay || 0))} / 待ち ${mins(wt)}</div>
-      <div>終わり <b>${PLAN.hm(R.end)}</b>${R.late ? ` / <span class="late">間に合わない ${R.late} 局</span>` : ''}</div></div><ol class="plist">`;
-    let prevC = R.start;
-    R.legs.forEach((l, i) => {
-      const p = pOf(l.id); if (!p) return;
-      const c = [+p.lon, +p.lat], f = plan.first.includes(l.id), la = plan.last.includes(l.id);
-      const tag = !l.ok ? `<span class="pt late">${esc(l.why)}</span>` : l.why ? `<span class="pt">${esc(l.why)}→${Math.round(l.wait)}分待つ</span>` : '';
-      h += `<li data-id="${esc(l.id)}"><span class="pn">${i + 1}</span><div class="pb"><div class="pnm">${esc(pName(p))}${p.k === 'v' || p.k === 'x' ? ' <span class="pt v">訪問済み</span>' : ''}</div>
-        <div class="pd">${PLAN.hm(l.arr)}着${l.wait ? `・${PLAN.hm(l.arr + l.wait)}から` : ''}・${PLAN.hm(l.dep)}発 <span class="muted">(移動 ${mins(l.move)}・${km(l.dist)})</span> ${tag}</div>
-        <div class="pa"><button type="button" data-p="first"${f ? ' class="on"' : ''}>最初に行く</button><button type="button" data-p="last"${la ? ' class="on"' : ''}>最後に行く</button><button type="button" data-p="rm">外す</button><a href="${PLAN.gmaps(prevC, c, plan.prof)}" target="_blank" rel="noopener">Googleマップ</a></div></div></li>`;
-      prevC = c;
-    });
-    h += '</ol>';
-  } else {
-    h += `<ol class="plist">${offices.map(p => `<li data-id="${esc(p.o.id)}"><span class="pn">・</span><div class="pb"><div class="pnm">${esc(pName(p))}</div><div class="pa"><button type="button" data-p="first"${plan.first.includes(p.o.id) ? ' class="on"' : ''}>最初に行く</button><button type="button" data-p="last"${plan.last.includes(p.o.id) ? ' class="on"' : ''}>最後に行く</button><button type="button" data-p="rm">外す</button></div></div></li>`).join('')}</ol>`;
-  }
-  h += `<div class="pcr">平日として、9:00〜16:00(貯金の窓口)と昼休みで計算した目安です。局によって違うことがあります。<br>経路:© openrouteservice.org by HeiGIT|地図データ:© OpenStreetMap contributors${st === 'pt' && plan.start.name !== '地図で押した場所' ? '|住所検索:国土地理院' : ''}</div>`;
-  $('#plan').innerHTML = h;
-  renderStartSub();
-}
-function renderStartSub() {
-  const v = $('#pStart') && $('#pStart').value, el = $('#pStartSub');
-  if (!el) return;
-  if (v === 'pt' && plan.start.type !== 'pt') el.innerHTML = `<button type="button" data-p="pick">地図で押す</button>`;
-  else if (v === 'search') el.innerHTML = `<div class="psearch"><input type="search" id="pQ" placeholder="住所・駅名" enterkeyhint="search"><button type="button" data-p="geo">探す</button></div><div id="pGeo"></div>`;
-  else if (v === 'office') el.innerHTML = `<select id="pOffice"><option value="">局を選ぶ</option>${plan.ids.map(pOf).filter(Boolean).map(p => `<option value="${esc(p.o.id)}"${plan.start.id === p.o.id ? ' selected' : ''}>${esc(pName(p))}</option>`).join('')}</select>`;
-  else el.innerHTML = '';
-}
-// 地図:順番の線と番号、出発地
-function drawPlan(fit) {
-  if (!ready || !map.getSource('plan')) return;
-  const R = plan.res, F = [];
-  if (R) {
-    const cs = [R.start, ...R.legs.map(l => { const p = pOf(l.id); return p ? [+p.lon, +p.lat] : null; }).filter(Boolean)];
-    F.push({ type: 'Feature', properties: { t: 'line' }, geometry: R.line || { type: 'LineString', coordinates: cs } });
-    R.legs.forEach((l, i) => { const p = pOf(l.id); if (p) F.push({ type: 'Feature', properties: { t: 'pt', n: String(i + 1), late: l.ok ? 0 : 1 }, geometry: { type: 'Point', coordinates: [+p.lon, +p.lat] } }); });
-    F.push({ type: 'Feature', properties: { t: 'pt', n: '出' }, geometry: { type: 'Point', coordinates: R.start } });
-    if (fit) { const b = new maplibregl.LngLatBounds(); cs.forEach(c => b.extend(c)); map.fitBounds(b, { padding: { top: 80, bottom: Math.min(innerHeight * .5, 420), left: 30, right: 30 }, maxZoom: 15 }); }
-  } else {
-    plan.ids.map(pOf).filter(Boolean).forEach(p => F.push({ type: 'Feature', properties: { t: 'pt', n: '・' }, geometry: { type: 'Point', coordinates: [+p.lon, +p.lat] } }));
-    if (plan.start.type === 'pt' && plan.start.lon != null) F.push({ type: 'Feature', properties: { t: 'pt', n: '出' }, geometry: { type: 'Point', coordinates: [plan.start.lon, plan.start.lat] } });
-  }
-  map.getSource('plan').setData({ type: 'FeatureCollection', features: F });
-}
-function planInit() {
-  map.addSource('plan', { type: 'geojson', data: EMPTY });
-  map.addLayer({ id: 'plan-line', type: 'line', source: 'plan', filter: ['==', ['get', 't'], 'line'], paint: { 'line-color': '#1f4e9c', 'line-width': 3, 'line-opacity': .75 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
-  map.addLayer({ id: 'plan-pt', type: 'symbol', source: 'plan', filter: ['==', ['get', 't'], 'pt'], layout: { 'icon-image': ['concat', 'p:', ['get', 'late'], ':', ['get', 'n']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['to-number', ['get', 'n'], 0] } });
-  drawPlan(); renderPlan();
-}
-// 順番の番号の絵:紺の丸に白い数字(間に合わない局は灰色)
-function makePlanImage(id) {
-  const [, late, n] = id.split(':'), dpr = 2, fs = 11 * dpr, c = document.createElement('canvas'), g = c.getContext('2d');
-  g.font = `800 ${fs}px system-ui,sans-serif`;
-  const w = Math.max(18 * dpr, Math.ceil(g.measureText(n).width) + 8 * dpr), h = 18 * dpr;
-  c.width = w + 2 * dpr; c.height = h + 2 * dpr;
-  g.beginPath(); g.roundRect(dpr, dpr, w, h, h / 2); g.fillStyle = late === '1' ? '#8a8f99' : '#1f4e9c'; g.fill(); g.lineWidth = 1.5 * dpr; g.strokeStyle = '#fff'; g.stroke();
-  g.font = `800 ${fs}px system-ui,sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, dpr + w / 2, dpr + h / 2 + .5 * dpr);
-  map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: dpr });
-}
-
-// ---- 操作 ----
-$('#planBar').addEventListener('click', () => { plan.open = true; savePlan(); $('#plan').hidden = false; renderPlan(); });
-$('#plan').addEventListener('change', ev => {
-  const t = ev.target;
-  if (t.id === 'pStart') {
-    if (t.value === 'here') { plan.start = { type: 'here' }; planChanged(); }
-    else renderStartSub();
-  } else if (t.id === 'pOffice' && t.value) { plan.start = { type: 'office', id: t.value }; planChanged(); }
-  else if (t.id === 'pTime') { plan.time = t.value; planChanged(); }
-  else if (t.id === 'pProf') { plan.prof = t.value; planChanged(); }
-  else if (t.id === 'pStay') { plan.stay = Math.max(0, Math.min(60, +t.value || 0)); planChanged(); }
-});
-$('#plan').addEventListener('keydown', ev => { if (ev.target.id === 'pQ' && ev.key === 'Enter') { ev.preventDefault(); $('#plan [data-p=geo]').click(); } });
-$('#plan').addEventListener('click', async ev => {
-  if (ev.target.id === 'pRun') return planRun();
-  if (ev.target.id === 'pLine') return planLine();
-  const b = ev.target.closest('[data-p]');
-  const li = ev.target.closest('li[data-id]');
-  if (!b) {
-    if (li && !ev.target.closest('a')) { const p = pOf(li.dataset.id); if (p) { map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); openPopup(p); } }
-    return;
-  }
-  const k = b.dataset.p, id = li && li.dataset.id;
-  if (k === 'close') { plan.open = false; savePlan(); $('#plan').hidden = true; renderPlan(); }
-  else if (k === 'clear') { if (confirm('回る順番の局を全部外しますか?')) { plan.ids = []; plan.first = []; plan.last = []; if (plan.start.type === 'office') plan.start = { type: 'here' }; planChanged(); } }
-  else if (k === 'rm') planRemove(id);
-  else if (k === 'first' || k === 'last') {
-    const other = k === 'first' ? 'last' : 'first';
-    plan[other] = plan[other].filter(x => x !== id);
-    plan[k] = plan[k].includes(id) ? plan[k].filter(x => x !== id) : [...plan[k], id];
-    planChanged();
-  }
-  else if (k === 'pick') { planPicking = true; $('#plan').hidden = true; $('#planBar').hidden = true; toast('出発地を地図で押してください'); }
-  else if (k === 'geo') {
-    const q = ($('#pQ').value || '').trim(); if (!q) return;
-    try {
-      const R = await geoSearch(q);
-      $('#pGeo').innerHTML = R.length ? R.map((r, i) => `<button type="button" class="pg" data-p="geopick" data-i="${i}">${esc(r.name)}</button>`).join('') : '<div class="muted">見つかりませんでした</div>';
-      $('#pGeo').dataset.r = JSON.stringify(R);
-    } catch (e) { toast(e.message, true); }
-  }
-  else if (k === 'geopick') { const r = JSON.parse($('#pGeo').dataset.r)[+b.dataset.i]; plan.start = { type: 'pt', lon: r.lon, lat: r.lat, name: r.name }; planChanged(); map.easeTo({ center: [r.lon, r.lat] }); }
-});
-// 局マスタが変わって見つからない局を外す(地図の点ができてから)
-function planCheck() {
-  if (!P.length) return;
-  const miss = plan.ids.filter(id => !pOf(id));
-  if (miss.length) { miss.forEach(planRemove); toast(`${miss.length} 局が見つからなかったので、回る順番から外しました`, true); }
-  $('#plan').hidden = !(plan.open && plan.ids.length);
-  renderPlan(); drawPlan();
-}
 </script>
 </body>
 </html>

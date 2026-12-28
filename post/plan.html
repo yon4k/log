@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="郵便局ログ">
+<title>郵便局の計画 | log</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  html,body{height:100%;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  .top{flex:none}
+  :root{--navy:#1f4e9c}
+  /* 上が地図、下が計画。境目のつまみで高さを変える */
+  #wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+  #mapbox{position:relative;flex:none;height:var(--mh,42%);min-height:80px}
+  #map{position:absolute;inset:0;background:#fff}
+  #grip{flex:none;height:22px;display:flex;align-items:center;justify-content:center;background:#fff;border-top:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none}
+  #grip span{width:44px;height:5px;border-radius:3px;background:#c9c9c4}
+  #panel{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#fff;padding:0 12px calc(16px + env(safe-area-inset-bottom));font-size:14px}
+  #status{position:absolute;z-index:3;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(255,255,255,.95);border-radius:10px;padding:8px 14px;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+  #status:empty{display:none}
+  .muted{color:var(--sub)}
+  .ph{display:flex;align-items:center;gap:6px;padding:4px 0 8px;position:sticky;top:0;background:#fff;z-index:1}
+  .ph h2{font-size:17px;margin:0}
+  .ph .sz{margin-left:auto;display:flex;gap:4px}
+  .ph .sz button,.btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+  .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+  .btn:disabled{opacity:.5}
+  .bigbtn{padding:9px 18px;font-size:15px}
+  details.cond{border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:8px}
+  details.cond summary{cursor:pointer;font-size:13px;color:var(--sub);list-style:none}
+  details.cond summary::before{content:'▸ ';}
+  details.cond[open] summary::before{content:'▾ ';}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .grid label{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:2px;min-width:0}
+  .grid select,.grid input{font-size:15px;width:100%}
+  .pin{display:flex;align-items:center;gap:4px;color:var(--ink)}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+  .srch{display:flex;gap:6px;margin:0 0 6px}
+  .srch input{flex:1;min-width:0}
+  .found button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;margin-top:4px;background:#f4f4f2;border:0;border-radius:8px;padding:7px 9px;font:inherit;font-size:14px;cursor:pointer}
+  .found .ad{font-size:12px;color:var(--sub)}
+  .found button span:last-child{min-width:0;overflow-wrap:anywhere}
+  .warn{background:#fff4e5;color:#8a4b00;border-radius:8px;padding:6px 9px;font-size:13px;margin:4px 0}
+  .sum{background:#f2f5fb;border-radius:12px;padding:9px 11px;margin:6px 0 4px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+  .sum b{font-size:16px}
+  .late{color:#b3261e}
+  /* 回る順番の一覧:歩きながら見やすいように、番号・局名・時刻を大きく */
+  ol.route{list-style:none;margin:6px 0 0;padding:0}
+  ol.route li{display:flex;gap:10px;padding:10px 4px 10px 6px;border-top:1px solid var(--line);align-items:flex-start;cursor:pointer;border-left:4px solid transparent}
+  ol.route li.next{border-left-color:var(--navy);background:#f3f6fc}
+  ol.route li.done{opacity:.55}
+  .no{flex:none;width:34px;height:34px;border-radius:17px;background:var(--navy);color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+  li.done .no{background:#d7261e}
+  li.ng .no{background:#8a8f99}
+  .bd{flex:1;min-width:0}
+  .nm{font-size:17px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+  .nm .tag{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px;background:#eef1f7;color:var(--navy)}
+  .tm{font-size:16px;margin-top:2px;font-variant-numeric:tabular-nums}
+  .tm b{font-size:19px}
+  .mv{font-size:12px;color:var(--sub);margin-top:1px}
+  .why{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;margin-top:3px;background:#eef1f7}
+  .why.ng{background:#fde8e7;color:#b3261e}
+  .ok{color:#d7261e;font-weight:700;font-size:13px;margin-left:4px}
+  .ctl{flex:none;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+  .ctl .r{display:flex;gap:4px}
+  .ctl button{width:34px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:14px;cursor:pointer;padding:0;color:var(--ink)}
+  .ctl button:disabled{opacity:.3}
+  .ctl a{font-size:12px;white-space:nowrap}
+  .cr{font-size:11px;color:var(--sub);margin-top:12px;line-height:1.6}
+  .empty{color:var(--sub);padding:12px 0}
+  .pp{font-size:14px;line-height:1.5}
+  .pp .t{font-weight:700;font-size:15px}
+  .pp .s{font-size:12px;color:var(--sub)}
+  .pp .b{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .pp .b button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .pp .b button.p{background:var(--navy);border-color:var(--navy);color:#fff}
+  .maplibregl-popup-content{border-radius:12px;padding:10px 12px}
+</style>
+</head>
+<body class="k-post">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>郵便局</h1>
+  <nav class="n4"><a href="./">記録</a><a href="view.html">振り返り</a><a href="map.html">地図</a><a class="on" href="plan.html">計画</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<div id="wrap">
+  <div id="mapbox"><div id="map"></div><div id="status">読み込み中…</div></div>
+  <div id="grip" role="separator" aria-label="地図と一覧の境目(上下に動かすと大きさが変わる)"><span></span></div>
+  <div id="panel"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="../common.js"></script>
+<script src="post.js"></script>
+<script src="plan.js"></script>
+<script>
+'use strict';
+$('#ic').innerHTML = ICON.post;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(() => load());
+
+// ---- 保存しておくもの ----
+// ids:回る順(手で並べ替えた順、または計算した順)。start/end:出発・終着の局(ids の中の局)
+const PKEY = LS.k(KIND, 'plan2');
+const old = store.get(LS.k(KIND, 'plan'), null);
+const plan = Object.assign({ ids: old && Array.isArray(old.ids) ? old.ids : [], start: '', end: '', prof: 'foot-walking', stay: 5, time: '', mh: 42 }, store.get(PKEY, {}));
+let mat = store.get(LS.k(KIND, 'planMat'), null); // 距離の表 { key, ids, durations, distances, src, note }
+let line = null; // 道の形(この表示のあいだだけ)
+const save = () => store.set(PKEY, plan);
+const saveMat = () => store.set(LS.k(KIND, 'planMat'), mat);
+const PROFS = [['foot-walking', '徒歩'], ['cycling-regular', '自転車'], ['driving-car', '車']];
+const MAXN = 59; // 距離の表の上限(59×59)
+const pad2 = n => String(n).padStart(2, '0');
+const nowHM = () => { const d = new Date(), m = Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5; return `${pad2(Math.floor(m / 60) % 24)}:${pad2(m % 60)}`; };
+
+// ---- 局の点(地図ページと同じ考え方:訪問済みは記録の位置、未訪問は局マスタの位置) ----
+let P = [], byId = new Map();
+function build() {
+  const byOid = new Map(), byCode = new Map();
+  for (const e of Log.all) { if (e.oid) byOid.set(e.oid, e); else if (e.code) byCode.set(e.code, e); }
+  P = []; byId = new Map();
+  for (const o of Master.list) {
+    const e = byOid.get(o.id) || (o.code && byCode.get(o.code)) || null;
+    if (!e && o.state === '廃止') continue;
+    const k = e ? (isTarget(o) ? 'v' : 'x') : o.state !== '営業中' ? 'c' : isTarget(o) ? 'u' : 'n';
+    const lat = e && e.lat != null ? e.lat : o.lat, lon = e && e.lon != null ? e.lon : o.lon;
+    if (lat == null || lon == null) continue;
+    const p = { lat: +lat, lon: +lon, k, o, e };
+    P.push(p); byId.set(o.id, p);
+  }
+}
+const pOf = id => byId.get(id);
+const short = n => (n || '').replace(/郵便局$/, '') || n;
+const inPlan = id => plan.ids.includes(id);
+
+// ---- 局を入れる・外す・並べ替える ----
+function changed(keepLine) { if (!keepLine) line = null; save(); renderPanel(); draw(); }
+function add(id) {
+  if (inPlan(id)) return;
+  if (plan.ids.length >= MAXN) return toast(`入れられるのは${MAXN}局までです`, true);
+  plan.ids.push(id); changed();
+}
+function remove(id) {
+  plan.ids = plan.ids.filter(x => x !== id);
+  if (plan.start === id) plan.start = '';
+  if (plan.end === id) plan.end = '';
+  changed();
+}
+function move(id, d) {
+  const i = plan.ids.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= plan.ids.length) return;
+  [plan.ids[i], plan.ids[j]] = [plan.ids[j], plan.ids[i]];
+  // 手で動かしたら、出発・終着の決まりより手の並びを優先する(端から外れたら解く)
+  if (plan.start && plan.ids[0] !== plan.start) plan.start = '';
+  if (plan.end && plan.ids[plan.ids.length - 1] !== plan.end) plan.end = '';
+  changed();
+}
+function setStart(id) { add(id); plan.start = id; if (plan.end === id) plan.end = ''; plan.ids = [id, ...plan.ids.filter(x => x !== id)]; changed(); }
+function setEnd(id) { add(id); plan.end = id; if (plan.start === id) plan.start = ''; plan.ids = [...plan.ids.filter(x => x !== id), id]; changed(); }
+// その市区町村の、めぐりの対象で未訪問の局をまとめて入れる
+function addTown(jis) {
+  const L = P.filter(p => p.k === 'u' && p.o.jis === jis && !inPlan(p.o.id));
+  const room = MAXN - plan.ids.length;
+  if (!L.length) return toast('入れる局がありません');
+  const end = plan.end; if (end) plan.ids = plan.ids.filter(x => x !== end);
+  L.slice(0, room).forEach(p => plan.ids.push(p.o.id));
+  if (end) plan.ids.push(end);
+  toast(L.length > room ? `${MAXN}局までなので ${room} 局だけ入れました` : `${L.length} 局を入れました`, L.length > room);
+  changed();
+}
+
+// ---- 時刻の計算 ----
+const matKey = () => plan.prof + '|' + [...plan.ids].sort().join(',');
+function ctxOf() {
+  if (!mat || mat.key !== matKey()) return null;
+  const ix = new Map(mat.ids.map((id, i) => [id, i]));
+  const L = plan.ids.map(id => ix.get(id));
+  const C = mat.src === 'crow' ? null : PLAN.crowMatrix(plan.ids.map(id => { const p = pOf(id); return [p.lon, p.lat]; }), plan.prof);
+  const [hh, mm] = (plan.time || nowHM()).split(':').map(Number);
+  // 行けない組(null)は直線距離で埋める
+  const dur = (a, b) => { const v = mat.durations[L[a]][L[b]]; return v != null ? v : C.durations[a][b]; };
+  const dist = (a, b) => { const v = mat.distances[L[a]][L[b]]; return v != null ? v : C.distances[a][b]; };
+  return { n: plan.ids.length, dur, dist, start: hh * 60 + mm, stay: +plan.stay || 0, closed: '', lunch: plan.ids.map(id => PLAN.lunchOf(pOf(id).o.lunch)) };
+}
+async function getMatrix() {
+  const key = matKey();
+  if (mat && mat.key === key) return;
+  const pts = plan.ids.map(id => { const p = pOf(id); return [p.lon, p.lat]; });
+  let M, note = '';
+  try { M = await api('/post/route/matrix', { method: 'POST', body: { profile: plan.prof, points: pts } }); }
+  catch (e) { M = PLAN.crowMatrix(pts, plan.prof); note = e.message; }
+  mat = { key, ids: [...plan.ids], durations: M.durations, distances: M.distances, src: M.src, note };
+  saveMat();
+}
+async function optimizeRun() {
+  if (plan.ids.length < 2) return toast('局を2つ以上入れてください', true);
+  const b = $('#run'); b.disabled = true; b.textContent = '計算中…';
+  try {
+    await getMatrix();
+    const ctx = ctxOf();
+    const r = PLAN.optimize(ctx, { start: plan.start ? plan.ids.indexOf(plan.start) : null, end: plan.end ? plan.ids.indexOf(plan.end) : null });
+    plan.ids = r.order.map(i => plan.ids[i]);
+    changed(); fitRoute();
+  } catch (e) { toast(e.message, true); }
+  finally { b.disabled = false; b.textContent = '順番を出す'; }
+}
+async function lineRun() {
+  if (plan.ids.length < 2) return;
+  if (plan.ids.length > 50) return toast('道の形は50局までです', true);
+  try {
+    const d = await api('/post/route/line', { method: 'POST', body: { profile: plan.prof, points: plan.ids.map(id => { const p = pOf(id); return [p.lon, p.lat]; }) } });
+    line = d.line; draw();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---- 一覧 ----
+const mins = m => m >= 60 ? `${Math.floor(m / 60)}時間${Math.round(m % 60)}分` : `${Math.round(m)}分`;
+const km = d => d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm';
+const isDone = p => p.k === 'v' || p.k === 'x';
+function renderPanel() {
+  if (!P.length) { $('#panel').innerHTML = '<p class="empty">読み込み中…</p>'; return; }
+  const n = plan.ids.length, ctx = n ? ctxOf() : null, r = ctx ? PLAN.evaluate(plan.ids.map((_, i) => i), ctx) : null;
+  const opts = sel => `<option value="">決めない</option>` + plan.ids.map(id => `<option value="${esc(id)}"${sel === id ? ' selected' : ''}>${esc(pOf(id).o.name)}</option>`).join('');
+  let h = `<div class="ph"><h2>回る順番</h2><span class="muted">${n} 局</span><span class="sz"><button type="button" data-sz="25" aria-label="一覧を大きく">一覧を広く</button><button type="button" data-sz="65" aria-label="地図を大きく">地図を広く</button></span></div>
+  <div class="srch"><input type="search" id="q" placeholder="局名・局番号で探して入れる" enterkeyhint="search"></div><div class="found" id="found"></div>
+  <details class="cond"${n && !r ? ' open' : ''}><summary>条件(${esc(PROFS.find(x => x[0] === plan.prof)[1])}・${esc(plan.time || nowHM())}出発・滞在${+plan.stay}分)</summary><div class="grid">
+    <label>出発の局<select id="cStart">${opts(plan.start)}</select></label>
+    <label>終着の局<select id="cEnd">${opts(plan.end)}</select></label>
+    <label>出発の時刻<input type="time" id="cTime" value="${esc(plan.time || nowHM())}" step="300"></label>
+    <label>手段<select id="cProf">${PROFS.map(([v, t]) => `<option value="${v}"${plan.prof === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>1局の滞在<span class="pin"><input type="number" id="cStay" min="0" max="60" value="${+plan.stay}">分</span></label>
+  </div></details>
+  <div class="acts"><button type="button" class="btn primary bigbtn" id="run"${n < 2 ? ' disabled' : ''}>順番を出す</button><button type="button" class="btn" id="line"${n < 2 || !r ? ' disabled' : ''}>道の形</button><button type="button" class="btn" id="clear"${n ? '' : ' disabled'}>全部外す</button></div>`;
+  if (!n) h += `<p class="empty">地図で局を押して「入れる」か、「この市区町村の未訪問を入れる」でまとめて入れてください。</p>`;
+  if (r) {
+    if (mat.src === 'crow') h += `<div class="warn">直線距離での目安です${mat.note ? '(' + esc(mat.note) + ')' : ''}</div>`;
+    h += `<div class="sum"><span>終わり <b>${PLAN.hm(r.end)}</b></span><span>移動 <b>${mins(r.move)}</b></span><span>滞在 ${mins(n * (+plan.stay || 0))}</span><span>待ち ${mins(r.wait)}</span>${r.late ? `<span class="late">間に合わない ${r.late} 局</span>` : ''}</div>`;
+  } else if (n >= 2) h += `<div class="warn">「順番を出す」を押すと、着く時刻が出ます(手で並べ替えた順のままでも時刻は出ます)</div>`;
+  // つぎに行く局:まだ訪問していない最初の局
+  const nextI = plan.ids.findIndex(id => !isDone(pOf(id)));
+  h += '<ol class="route">' + plan.ids.map((id, i) => {
+    const p = pOf(id), l = r && r.legs[i], done = isDone(p);
+    const prev = i ? pOf(plan.ids[i - 1]) : null;
+    const tags = (plan.start === id ? '<span class="tag">出発</span>' : '') + (plan.end === id ? '<span class="tag">終着</span>' : '');
+    let tm = '', mv = '', why = '';
+    if (l) {
+      tm = `<div class="tm"><b>${PLAN.hm(l.arr + l.wait)}</b>${l.wait ? ` <span class="muted">(${PLAN.hm(l.arr)}着・${Math.round(l.wait)}分待ち)</span>` : ''} → ${PLAN.hm(l.dep)}発</div>`;
+      if (i) mv = `<div class="mv">前の局から ${mins(l.move)}・${km(ctx.dist(i - 1, i))}</div>`;
+      if (!l.ok) why = `<span class="why ng">${esc(l.why)}</span>`;
+      else if (l.why) why = `<span class="why">${esc(l.why)}</span>`;
+    }
+    const lunch = p.o.lunch ? `<div class="mv">昼休み ${esc(p.o.lunch)}</div>` : '';
+    const gm = prev ? `<a href="${PLAN.gmaps([prev.lon, prev.lat], [p.lon, p.lat], plan.prof)}" target="_blank" rel="noopener">Googleマップ</a>` : '';
+    return `<li data-id="${esc(id)}" class="${done ? 'done' : ''}${i === nextI && r ? ' next' : ''}${l && !l.ok ? ' ng' : ''}"><span class="no">${i + 1}</span>
+      <div class="bd"><div class="nm">${esc(short(p.o.name))}${tags}${done ? '<span class="ok">訪問済み</span>' : ''}</div>${tm}${why}${mv}${lunch}</div>
+      <div class="ctl"><div class="r"><button type="button" data-a="up" aria-label="上へ"${i ? '' : ' disabled'}>▲</button><button type="button" data-a="dn" aria-label="下へ"${i < n - 1 ? '' : ' disabled'}>▼</button><button type="button" data-a="rm" aria-label="外す">✕</button></div>${gm}</div></li>`;
+  }).join('') + '</ol>';
+  h += `<div class="cr">平日として、9:00〜16:00(貯金の窓口)と昼休みで計算した目安です。局によって違うことがあります。<br>経路:© openrouteservice.org by HeiGIT|地図データ:© OpenStreetMap contributors|背景:地理院タイル</div>`;
+  const q = $('#q') ? $('#q').value : '';
+  $('#panel').innerHTML = h;
+  if (q) { $('#q').value = q; renderFound(); }
+}
+function renderFound() {
+  const w = plain($('#q').value).split(/\s+/).filter(Boolean);
+  if (!w.length) { $('#found').innerHTML = ''; return; }
+  const L = [];
+  for (const p of P) { const s = plain(p.o.name + ' ' + p.o.code + ' ' + p.o.addr); if (w.every(x => s.includes(x))) { L.push(p); if (L.length >= 8) break; } }
+  $('#found').innerHTML = L.map(p => `<button type="button" data-add="${esc(p.o.id)}"><span>${inPlan(p.o.id) ? '✓' : '+'}</span><span><b>${esc(p.o.name)}</b>${isDone(p) ? ' <span class="ok">訪問済み</span>' : ''}<br><span class="ad">${esc(p.o.addr)}</span></span></button>`).join('') || '<div class="muted">見つかりません</div>';
+}
+
+// ---- 地図 ----
+let map = null, ready = false, popup = null;
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function initMap() {
+  const v = store.get(LS.k(KIND, 'mapView'), {});
+  map = new maplibregl.Map({
+    container: 'map', center: v.c ? [v.c[1], v.c[0]] : [137.5, 37], zoom: v.z || 5, minZoom: 4, maxZoom: 18,
+    dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, attributionControl: { compact: true },
+    style: { version: 8, sources: { pale: { type: 'raster', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' } },
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'pale', type: 'raster', source: 'pale', paint: { 'raster-opacity': .8, 'raster-fade-duration': 0 } }] },
+  });
+  map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  map.on('load', () => {
+    map.addSource('pts', { type: 'geojson', data: EMPTY });
+    // 計画では、行く局(未訪問)を濃く大きく、訪問済み(赤)は小さく
+    const r = s => ['interpolate', ['linear'], ['zoom'], 5, 1.6 * s, 10, 3.5 * s, 14, 6.5 * s];
+    map.addLayer({ id: 'pt-o', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['c', 'n']]], paint: { 'circle-radius': r(.6), 'circle-color': '#fff', 'circle-stroke-color': '#9a9a96', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'pt-v', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['v', 'x']]], paint: { 'circle-radius': r(.55), 'circle-color': '#d7261e', 'circle-opacity': .75, 'circle-stroke-color': '#fff', 'circle-stroke-width': .5 } });
+    map.addLayer({ id: 'pt-u', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 'u'], paint: { 'circle-radius': r(1), 'circle-color': '#1a1a1a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 12, filter: ['==', ['get', 'k'], 'u'], layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['literal', [8, 0]] } });
+    map.addSource('route', { type: 'geojson', data: EMPTY, attribution: '経路:© openrouteservice.org by HeiGIT' });
+    map.addLayer({ id: 'route-l', type: 'line', source: 'route', filter: ['==', ['get', 't'], 'line'], paint: { 'line-color': '#1f4e9c', 'line-width': 3.5, 'line-opacity': .8 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+    map.addLayer({ id: 'route-n', type: 'symbol', source: 'route', filter: ['==', ['get', 't'], 'pt'], layout: { 'icon-image': ['concat', 'r:', ['get', 'c'], ':', ['get', 'n']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['-', 0, ['get', 'i']] } });
+    ready = true;
+    if (P.length) { map.getSource('pts').setData(ptsGeo()); draw(); if (plan.ids.length) fitRoute(); }
+  });
+  map.on('styleimagemissing', ev => { if (!map.hasImage(ev.id)) makeImage(ev.id); });
+  map.on('moveend', () => { const c = map.getCenter(), v = store.get(LS.k(KIND, 'mapView'), {}); v.c = [+c.lat.toFixed(5), +c.lng.toFixed(5)]; v.z = +map.getZoom().toFixed(2); store.set(LS.k(KIND, 'mapView'), v); });
+  map.on('click', ev => {
+    if (!ready) return;
+    const pad = 12, fs = map.queryRenderedFeatures([[ev.point.x - pad, ev.point.y - pad], [ev.point.x + pad, ev.point.y + pad]], { layers: ['route-n', 'pt-u', 'pt-v', 'pt-o'] });
+    if (!fs.length) return;
+    const near = f => { const q = map.project(f.geometry.coordinates); return (q.x - ev.point.x) ** 2 + (q.y - ev.point.y) ** 2; };
+    const rank = f => f.layer.id === 'route-n' ? 0 : f.layer.id === 'pt-u' ? 1 : 2;
+    fs.sort((a, b) => rank(a) - rank(b) || near(a) - near(b));
+    const f = fs[0], p = f.layer.id === 'route-n' ? pOf(f.properties.id) : P[f.properties.i];
+    if (p) openPopup(p);
+  });
+}
+const ptsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ type: 'Feature', properties: { k: p.k, i, nm: p.k === 'u' ? short(p.o.name) : '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
+function draw() {
+  if (!ready) return;
+  const F = [], cs = plan.ids.map(id => { const p = pOf(id); return p ? [p.lon, p.lat] : null; }).filter(Boolean);
+  if (cs.length > 1) F.push({ type: 'Feature', properties: { t: 'line' }, geometry: line || { type: 'LineString', coordinates: cs } });
+  const ctx = ctxOf(), r = ctx && plan.ids.length ? PLAN.evaluate(plan.ids.map((_, i) => i), ctx) : null;
+  plan.ids.forEach((id, i) => {
+    const p = pOf(id); if (!p) return;
+    const c = isDone(p) ? 'd' : r && !r.legs[i].ok ? 'g' : 'n';
+    F.push({ type: 'Feature', properties: { t: 'pt', n: String(i + 1), c, i, id }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
+  });
+  map.getSource('route').setData({ type: 'FeatureCollection', features: F });
+}
+function fitRoute() {
+  if (!ready || !plan.ids.length) return;
+  const b = new maplibregl.LngLatBounds();
+  plan.ids.forEach(id => { const p = pOf(id); if (p) b.extend([p.lon, p.lat]); });
+  map.fitBounds(b, { padding: 40, maxZoom: 15, duration: 0 });
+}
+function makeImage(id) {
+  const dpr = 2, c = document.createElement('canvas'), g = c.getContext('2d');
+  if (id.startsWith('r:')) {
+    // 順番の番号:紺の丸に白い数字(訪問済みは赤、間に合わないは灰色)
+    const [, col, n] = id.split(':'), fs = 12 * dpr;
+    g.font = `800 ${fs}px system-ui,sans-serif`;
+    const h = 22 * dpr, w = Math.max(h, Math.ceil(g.measureText(n).width) + 10 * dpr);
+    c.width = w + 3 * dpr; c.height = h + 3 * dpr;
+    g.beginPath(); g.roundRect(1.5 * dpr, 1.5 * dpr, w, h, h / 2);
+    g.fillStyle = col === 'd' ? '#d7261e' : col === 'g' ? '#8a8f99' : '#1f4e9c'; g.fill();
+    g.lineWidth = 2 * dpr; g.strokeStyle = '#fff'; g.stroke();
+    g.font = `800 ${fs}px system-ui,sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(n, 1.5 * dpr + w / 2, 1.5 * dpr + h / 2 + .5 * dpr);
+  } else if (id.startsWith('l:')) {
+    const s = id.slice(2), fs = 11 * dpr;
+    g.font = `500 ${fs}px system-ui,sans-serif`;
+    c.width = Math.ceil(g.measureText(s).width) + 6 * dpr; c.height = fs + 6 * dpr;
+    g.font = `500 ${fs}px system-ui,sans-serif`; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(s, 3 * dpr, c.height / 2);
+    g.fillStyle = '#1a1a1a'; g.fillText(s, 3 * dpr, c.height / 2);
+  } else return;
+  map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: dpr });
+}
+function openPopup(p) {
+  if (popup) popup.remove();
+  const o = p.o, id = o.id, inn = inPlan(id);
+  const st = [o.state !== '営業中' ? o.state : '', outReason(o), o.type !== '郵便局' ? o.type : '', o.lunch ? '昼休み ' + o.lunch : ''].filter(Boolean).join('・');
+  const town = P.filter(x => x.k === 'u' && x.o.jis === o.jis && !inPlan(x.o.id)).length;
+  const h = `<div class="pp"><div class="t">${esc(o.name)}</div><div class="s">${esc(o.addr || '')}</div>${st ? `<div class="s">${esc(st)}</div>` : ''}${isDone(p) ? `<div class="s"><b style="color:#d7261e">訪問済み</b> ${esc(p.e.date || '')}</div>` : ''}
+    <div class="b">${inn ? `<button type="button" data-pa="rm">外す</button>` : `<button type="button" class="p" data-pa="add">入れる</button>`}<button type="button" data-pa="start">出発にする</button><button type="button" data-pa="end">終着にする</button>
+    ${o.jis && town ? `<button type="button" data-pa="town">${esc(o.town)}の未訪問 ${town}局を入れる</button>` : ''}</div></div>`;
+  popup = new maplibregl.Popup({ maxWidth: '300px', offset: 10 }).setLngLat([p.lon, p.lat]).setHTML(h).addTo(map);
+  popup.getElement().addEventListener('click', ev => {
+    const b = ev.target.closest('[data-pa]'); if (!b) return;
+    const a = b.dataset.pa;
+    if (a === 'add') add(id); else if (a === 'rm') remove(id); else if (a === 'start') setStart(id); else if (a === 'end') setEnd(id); else if (a === 'town') addTown(o.jis);
+    popup.remove();
+  });
+}
+
+// ---- 操作 ----
+$('#panel').addEventListener('click', ev => {
+  const t = ev.target;
+  if (t.id === 'run') return optimizeRun();
+  if (t.id === 'line') return lineRun();
+  if (t.id === 'clear') { if (confirm('入れた局を全部外しますか?')) { plan.ids = []; plan.start = plan.end = ''; changed(); } return; }
+  const sz = t.closest('[data-sz]'); if (sz) return setMH(+sz.dataset.sz);
+  const ad = t.closest('[data-add]'); if (ad) { const id = ad.dataset.add; inPlan(id) ? remove(id) : add(id); const p = pOf(id); if (ready && p) map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 13) }); return; }
+  const li = t.closest('li[data-id]'); if (!li) return;
+  const id = li.dataset.id, a = t.closest('[data-a]');
+  if (a) { if (a.dataset.a === 'up') move(id, -1); else if (a.dataset.a === 'dn') move(id, 1); else remove(id); return; }
+  if (t.closest('a')) return;
+  const p = pOf(id); if (p && ready) { map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); openPopup(p); }
+});
+$('#panel').addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'cStart') { if (t.value) setStart(t.value); else { plan.start = ''; changed(); } }
+  else if (t.id === 'cEnd') { if (t.value) setEnd(t.value); else { plan.end = ''; changed(); } }
+  else if (t.id === 'cTime') { plan.time = t.value; changed(true); }
+  else if (t.id === 'cProf') { plan.prof = t.value; changed(); }
+  else if (t.id === 'cStay') { plan.stay = Math.max(0, Math.min(60, +t.value || 0)); changed(true); }
+});
+let qT = 0;
+$('#panel').addEventListener('input', ev => { if (ev.target.id === 'q') { clearTimeout(qT); qT = setTimeout(renderFound, 200); } });
+
+// 地図と一覧の境目:つまみを上下に動かす(高さは割合で保存)
+function setMH(pct) { plan.mh = Math.max(12, Math.min(85, pct)); document.documentElement.style.setProperty('--mh', plan.mh + '%'); save(); if (map) map.resize(); }
+(() => {
+  const g = $('#grip'); let y0 = 0, h0 = 0, H = 0;
+  g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); y0 = e.clientY; h0 = $('#mapbox').offsetHeight; H = $('#wrap').offsetHeight; });
+  g.addEventListener('pointermove', e => { if (!g.hasPointerCapture(e.pointerId)) return; setMH((h0 + e.clientY - y0) / H * 100); });
+  g.addEventListener('dblclick', () => setMH(plan.mh > 50 ? 30 : 65));
+})();
+setMH(plan.mh);
+
+// ---- 読み込み ----
+function renderAll() {
+  build();
+  const miss = plan.ids.filter(id => !pOf(id));
+  if (Master.list.length && miss.length) { plan.ids = plan.ids.filter(id => pOf(id)); if (miss.includes(plan.start)) plan.start = ''; if (miss.includes(plan.end)) plan.end = ''; save(); toast(`${miss.length} 局が見つからなかったので外しました`, true); }
+  if (ready) { map.getSource('pts').setData(ptsGeo()); draw(); }
+  renderPanel();
+  $('#status').textContent = Master.list.length ? '' : '局マスタがありません';
+}
+const sig = () => Log.all.length + '|' + JSON.stringify(Log.all.slice(0, 3)) + '|' + Master.v;
+async function load(full = false) {
+  const before = sig();
+  const rs = await Promise.allSettled([Master.update(), Log.sync({ full })]);
+  const bad = rs.find(r => r.status === 'rejected');
+  if (bad) toast(bad.reason.message, true);
+  if (sig() !== before || !P.length) renderAll();
+}
+(async () => {
+  renderPanel();
+  initMap();
+  if (await Master.loadSaved()) renderAll();
+  if (needsSetup()) openSettings(() => load()); else load();
+})();
+</script>
+</body>
+</html>
