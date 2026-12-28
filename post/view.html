@@ -213,7 +213,7 @@ function renderStats(L) {
     [nf(Log.all.filter(e => (e.date || '').startsWith(today().slice(0, 4))).length), '今年'],
   ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('') +
   (open.all ? `<div class="stat wide"><b>${nf(live)} / ${nf(open.all)}<small>(${pct(live, open.all)})</small></b><span>訪問状況(めぐりの対象の局のうち、訪問した局)</span></div>` : '') +
-  (Master.list.length ? (() => { const F = fullList(); return `<div class="stat wide"><b>${nf(F.done.length)} / ${nf(F.towns)}<small>(${pct(F.done.length, F.towns)})</small></b><span>全局訪問の市区町村(めぐりの対象の局を全部訪問した市区町村)</span></div>`; })() : '');
+  (Master.list.length ? (() => { const F = fullList(); return `<div class="stat wide"><b>${nf(F.seen)} / ${nf(F.towns)}<small>(${pct(F.seen, F.towns)})</small></b><span>訪問した市区町村(訪問した局が1つでもある市区町村)</span></div><div class="stat wide"><b>${nf(F.done.length)} / ${nf(F.towns)}<small>(${pct(F.done.length, F.towns)})</small></b><span>全局訪問の市区町村(めぐりの対象の局を全部訪問した市区町村)</span></div>`; })() : '');
 }
 
 // ---- タブ ----
@@ -403,7 +403,9 @@ function fullList() {
   const done = [];
   for (const [j, L] of G) if (L.every(r => r.e)) done.push({ j, L, o: L[0].o, d: L.map(r => r.e.date || '').sort().pop() });
   done.sort((a, b) => b.d.localeCompare(a.d) || a.o.ord - b.o.ord);
-  return { towns: G.size, done };
+  // 訪問した局が1つでもある市区町村(いまは対象外になった局の訪問も数える)
+  const seen = new Set(orows.filter(r => r.e && r.o.jis && G.has(r.o.jis)).map(r => r.o.jis));
+  return { towns: G.size, done, seen: seen.size };
 }
 R.full = () => {
   if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
