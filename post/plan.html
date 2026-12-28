@@ -18,25 +18,25 @@
   html,body{height:100%;overflow:hidden}
   body{display:flex;flex-direction:column}
   .top{flex:none}
-  :root{--navy:#1f4e9c}
-  /* 上が地図、下が計画。境目のつまみで高さを変える */
+  /* 色は郵便局のページの茶色(--accent)にそろえる。未訪問=濃い茶灰、訪問済み=薄い砂色 */
+  :root{--un:#5b4b40;--done:#c8b6a6;--late:#a89f97}
   #wrap{flex:1;min-height:0;display:flex;flex-direction:column}
   #mapbox{position:relative;flex:none;height:var(--mh,42%);min-height:80px}
   #map{position:absolute;inset:0;background:#fff}
-  #grip{flex:none;height:22px;display:flex;align-items:center;justify-content:center;background:#fff;border-top:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none}
-  #grip span{width:44px;height:5px;border-radius:3px;background:#c9c9c4}
-  #panel{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#fff;padding:0 12px calc(16px + env(safe-area-inset-bottom));font-size:14px}
+  #grip{flex:none;height:22px;display:flex;align-items:center;justify-content:center;background:var(--bg);border-top:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none}
+  #grip span{width:44px;height:5px;border-radius:3px;background:var(--line)}
+  #panel{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:var(--bg);padding:0 12px calc(16px + env(safe-area-inset-bottom));font-size:14px}
   #status{position:absolute;z-index:3;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(255,255,255,.95);border-radius:10px;padding:8px 14px;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
   #status:empty{display:none}
   .muted{color:var(--sub)}
-  .ph{display:flex;align-items:center;gap:6px;padding:4px 0 8px;position:sticky;top:0;background:#fff;z-index:1}
+  .ph{display:flex;align-items:center;gap:6px;padding:6px 0 8px;position:sticky;top:0;background:var(--bg);z-index:1}
   .ph h2{font-size:17px;margin:0}
   .ph .sz{margin-left:auto;display:flex;gap:4px}
-  .ph .sz button,.btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
-  .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
-  .btn:disabled{opacity:.5}
+  .ph .sz button,.btn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  .btn:disabled{opacity:.45}
   .bigbtn{padding:9px 18px;font-size:15px}
-  details.cond{border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:8px}
+  details.cond{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:6px 10px;margin-bottom:8px}
   details.cond summary{cursor:pointer;font-size:13px;color:var(--sub);list-style:none}
   details.cond summary::before{content:'▸ ';}
   details.cond[open] summary::before{content:'▾ ';}
@@ -47,35 +47,33 @@
   .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
   .srch{display:flex;gap:6px;margin:0 0 6px}
   .srch input{flex:1;min-width:0}
-  .found button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;margin-top:4px;background:#f4f4f2;border:0;border-radius:8px;padding:7px 9px;font:inherit;font-size:14px;cursor:pointer}
+  .found button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
   .found .ad{font-size:12px;color:var(--sub)}
   .found button span:last-child{min-width:0;overflow-wrap:anywhere}
-  .warn{background:#fff4e5;color:#8a4b00;border-radius:8px;padding:6px 9px;font-size:13px;margin:4px 0}
-  .sum{background:#f2f5fb;border-radius:12px;padding:9px 11px;margin:6px 0 4px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+  .warn{background:var(--accent-soft);color:var(--accent);border-radius:10px;padding:6px 10px;font-size:13px;margin:4px 0}
+  .sum{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px;margin:6px 0;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px}
   .sum b{font-size:16px}
-  .late{color:#b3261e}
-  /* 回る順番の一覧:歩きながら見やすいように、番号・局名・時刻を大きく */
-  ol.route{list-style:none;margin:6px 0 0;padding:0}
-  ol.route li{display:flex;gap:10px;padding:10px 4px 10px 6px;border-top:1px solid var(--line);align-items:flex-start;cursor:pointer;border-left:4px solid transparent}
-  ol.route li.next{border-left-color:var(--navy);background:#f3f6fc}
-  ol.route li.done{opacity:.55}
-  .no{flex:none;width:34px;height:34px;border-radius:17px;background:var(--navy);color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-  li.done .no{background:#d7261e}
-  li.ng .no{background:#8a8f99}
-  .bd{flex:1;min-width:0}
-  .nm{font-size:17px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
-  .nm .tag{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px;background:#eef1f7;color:var(--navy)}
-  .tm{font-size:16px;margin-top:2px;font-variant-numeric:tabular-nums}
-  .tm b{font-size:19px}
-  .mv{font-size:12px;color:var(--sub);margin-top:1px}
-  .why{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;margin-top:3px;background:#eef1f7}
-  .why.ng{background:#fde8e7;color:#b3261e}
-  .ok{color:#d7261e;font-weight:700;font-size:13px;margin-left:4px}
-  .ctl{flex:none;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
-  .ctl .r{display:flex;gap:4px}
-  .ctl button{width:34px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:14px;cursor:pointer;padding:0;color:var(--ink)}
+  .late{color:var(--warn)}
+  /* 回る順番:1局1行 */
+  ol.stops{list-style:none;margin:6px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
+  ol.stops li{display:flex;align-items:center;gap:8px;height:46px;padding:0 6px 0 8px;border-top:1px solid var(--line);cursor:pointer}
+  ol.stops li:first-child{border-top:0}
+  ol.stops li.next{background:var(--accent-soft);box-shadow:inset 4px 0 0 var(--accent)}
+  ol.stops li.done{color:var(--sub)}
+  .no{flex:none;width:28px;height:28px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+  li.done .no{background:var(--done)}
+  li.ng .no{background:var(--late)}
+  li.un .no{background:none;border:2px solid var(--accent);color:var(--accent)}
+  .nm{flex:1;min-width:0;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  li.done .nm{font-weight:500}
+  .nm small{font-size:11px;font-weight:700;color:var(--accent);margin-left:3px}
+  .tm{flex:none;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;min-width:3.2em}
+  .tm.ng{color:var(--warn);font-size:13px}
+  .mk{flex:none;font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:0 4px}
+  .ctl{flex:none;display:flex;gap:3px}
+  .ctl button{width:30px;height:30px;border:1px solid var(--line);background:var(--card);border-radius:8px;font-size:12px;cursor:pointer;padding:0;color:var(--sub)}
   .ctl button:disabled{opacity:.3}
-  .ctl a{font-size:12px;white-space:nowrap}
+  .hint{font-size:12px;color:var(--sub);margin:6px 2px 0}
   .cr{font-size:11px;color:var(--sub);margin-top:12px;line-height:1.6}
   .empty{color:var(--sub);padding:12px 0}
   .pp{font-size:14px;line-height:1.5}
@@ -83,7 +81,9 @@
   .pp .s{font-size:12px;color:var(--sub)}
   .pp .b{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
   .pp .b button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer}
-  .pp .b button.p{background:var(--navy);border-color:var(--navy);color:#fff}
+  .pp .b button.p{background:var(--accent);border-color:var(--accent);color:#fff}
+  .pp .g{display:inline-block;margin-top:6px;font-weight:700}
+  .pp .leg{margin-top:4px;font-size:13px}
   .maplibregl-popup-content{border-radius:12px;padding:10px 12px}
 </style>
 </head>
@@ -114,7 +114,7 @@ $('#gear').onclick = () => openSettings(() => load());
 // ids:回る順(手で並べ替えた順、または計算した順)。start/end:出発・終着の局(ids の中の局)
 const PKEY = LS.k(KIND, 'plan2');
 const old = store.get(LS.k(KIND, 'plan'), null);
-const plan = Object.assign({ ids: old && Array.isArray(old.ids) ? old.ids : [], start: '', end: '', prof: 'foot-walking', stay: 5, time: '', mh: 42 }, store.get(PKEY, {}));
+const plan = Object.assign({ ids: old && Array.isArray(old.ids) ? old.ids : [], start: '', end: '', prof: 'foot-walking', stay: 5, time: '', mh: 42, ordered: false }, store.get(PKEY, {}));
 let mat = store.get(LS.k(KIND, 'planMat'), null); // 距離の表 { key, ids, durations, distances, src, note }
 let line = null; // 道の形(この表示のあいだだけ)
 plan.ids = [...new Set(plan.ids)];
@@ -146,17 +146,18 @@ const short = n => (n || '').replace(/郵便局$/, '') || n;
 const inPlan = id => plan.ids.includes(id);
 
 // ---- 局を入れる・外す・並べ替える ----
-function changed(keepLine) { if (!keepLine) line = null; save(); renderPanel(); draw(); }
+// 局の顔ぶれや出発・終着が変わったら、順番は出し直すまで決まっていないことにする(線も引かない)
+function changed(keepLine, reorder) { if (!keepLine) line = null; if (reorder) plan.ordered = false; save(); renderPanel(); draw(); }
 function add(id) {
   if (inPlan(id)) return;
   if (plan.ids.length >= MAXN) return toast(`入れられるのは${MAXN}局までです`, true);
-  plan.ids.push(id); changed();
+  plan.ids.push(id); changed(false, true);
 }
 function remove(id) {
   plan.ids = plan.ids.filter(x => x !== id);
   if (plan.start === id) plan.start = '';
   if (plan.end === id) plan.end = '';
-  changed();
+  changed(false, true);
 }
 function move(id, d) {
   const i = plan.ids.indexOf(id), j = i + d;
@@ -167,8 +168,8 @@ function move(id, d) {
   if (plan.end && plan.ids[plan.ids.length - 1] !== plan.end) plan.end = '';
   changed();
 }
-function setStart(id) { add(id); plan.start = id; if (plan.end === id) plan.end = ''; plan.ids = [id, ...plan.ids.filter(x => x !== id)]; changed(); }
-function setEnd(id) { add(id); plan.end = id; if (plan.start === id) plan.start = ''; plan.ids = [...plan.ids.filter(x => x !== id), id]; changed(); }
+function setStart(id) { add(id); plan.start = id; if (plan.end === id) plan.end = ''; plan.ids = [id, ...plan.ids.filter(x => x !== id)]; changed(false, true); }
+function setEnd(id) { add(id); plan.end = id; if (plan.start === id) plan.start = ''; plan.ids = [...plan.ids.filter(x => x !== id), id]; changed(false, true); }
 // その市区町村の、めぐりの対象で未訪問の局をまとめて入れる
 function addTown(jis) {
   const L = P.filter(p => p.k === 'u' && p.o.jis === jis && !inPlan(p.o.id));
@@ -178,7 +179,7 @@ function addTown(jis) {
   L.slice(0, room).forEach(p => plan.ids.push(p.o.id));
   if (end) plan.ids.push(end);
   toast(L.length > room ? `${MAXN}局までなので ${room} 局だけ入れました` : `${L.length} 局を入れました`, L.length > room);
-  changed();
+  changed(false, true);
 }
 
 // ---- 時刻の計算 ----
@@ -221,7 +222,7 @@ async function optimizeRun() {
     if (plan.start && !inPlan(plan.start)) plan.start = '';
     if (plan.end && !inPlan(plan.end)) plan.end = '';
     const r = PLAN.optimize(ctx, { start: plan.start ? plan.ids.indexOf(plan.start) : null, end: plan.end ? plan.ids.indexOf(plan.end) : null });
-    plan.ids = r.order.map(i => plan.ids[i]);
+    plan.ids = r.order.map(i => plan.ids[i]); plan.ordered = true;
     changed(); fitRoute();
   } catch (e) { toast(e.message, true); }
   finally { b.disabled = false; b.textContent = '順番を出す'; }
@@ -254,29 +255,24 @@ function renderPanel() {
   </div></details>
   <div class="acts"><button type="button" class="btn primary bigbtn" id="run"${n < 2 ? ' disabled' : ''}>順番を出す</button><button type="button" class="btn" id="line"${n < 2 || !r ? ' disabled' : ''}>道の形</button><button type="button" class="btn" id="clear"${n ? '' : ' disabled'}>全部外す</button></div>`;
   if (!n) h += `<p class="empty">地図で局を押して「入れる」か、「この市区町村の未訪問を入れる」でまとめて入れてください。</p>`;
-  if (r) {
+  const ord = plan.ordered && r;
+  if (ord) {
     if (mat.src === 'crow') h += `<div class="warn">直線距離での目安です${mat.note ? '(' + esc(mat.note) + ')' : ''}</div>`;
-    h += `<div class="sum"><span>終わり <b>${PLAN.hm(r.end)}</b></span><span>移動 <b>${mins(r.move)}</b></span><span>滞在 ${mins(n * (+plan.stay || 0))}</span><span>待ち ${mins(r.wait)}</span>${r.late ? `<span class="late">間に合わない ${r.late} 局</span>` : ''}</div>`;
-  } else if (n >= 2) h += `<div class="warn">「順番を出す」を押すと、着く時刻が出ます(手で並べ替えた順のままでも時刻は出ます)</div>`;
+    h += `<div class="sum"><span>終わり <b>${PLAN.hm(r.end)}</b></span><span>移動 <b>${mins(r.move)}</b></span><span>待ち ${mins(r.wait)}</span>${r.late ? `<span class="late">間に合わない ${r.late} 局</span>` : ''}</div>`;
+  } else if (n >= 2) h += `<div class="warn">「順番を出す」を押すと、回る順番と着く時刻が出ます</div>`;
   // つぎに行く局:まだ訪問していない最初の局
-  const nextI = plan.ids.findIndex(id => !isDone(pOf(id)));
-  h += '<ol class="route">' + plan.ids.map((id, i) => {
-    const p = pOf(id), l = r && r.legs[i], done = isDone(p);
-    const prev = i ? pOf(plan.ids[i - 1]) : null;
-    const tags = (plan.start === id ? '<span class="tag">出発</span>' : '') + (plan.end === id ? '<span class="tag">終着</span>' : '');
-    let tm = '', mv = '', why = '';
-    if (l) {
-      tm = `<div class="tm"><b>${PLAN.hm(l.arr + l.wait)}</b>${l.wait ? ` <span class="muted">(${PLAN.hm(l.arr)}着・${Math.round(l.wait)}分待ち)</span>` : ''} → ${PLAN.hm(l.dep)}発</div>`;
-      if (i) mv = `<div class="mv">前の局から ${mins(l.move)}・${km(ctx.dist(i - 1, i))}</div>`;
-      if (!l.ok) why = `<span class="why ng">${esc(l.why)}</span>`;
-      else if (l.why) why = `<span class="why">${esc(l.why)}</span>`;
-    }
-    const lunch = p.o.lunch ? `<div class="mv">昼休み ${esc(p.o.lunch)}</div>` : '';
-    const gm = prev ? `<a href="${PLAN.gmaps([prev.lon, prev.lat], [p.lon, p.lat], plan.prof)}" target="_blank" rel="noopener">Googleマップ</a>` : '';
-    return `<li data-id="${esc(id)}" class="${done ? 'done' : ''}${i === nextI && r ? ' next' : ''}${l && !l.ok ? ' ng' : ''}"><span class="no">${i + 1}</span>
-      <div class="bd"><div class="nm">${esc(short(p.o.name))}${tags}${done ? '<span class="ok">訪問済み</span>' : ''}</div>${tm}${why}${mv}${lunch}</div>
-      <div class="ctl"><div class="r"><button type="button" data-a="up" aria-label="上へ"${i ? '' : ' disabled'}>▲</button><button type="button" data-a="dn" aria-label="下へ"${i < n - 1 ? '' : ' disabled'}>▼</button><button type="button" data-a="rm" aria-label="外す">✕</button></div>${gm}</div></li>`;
+  const nextI = ord ? plan.ids.findIndex(id => !isDone(pOf(id))) : -1;
+  if (n) h += '<ol class="stops">' + plan.ids.map((id, i) => {
+    const p = pOf(id), l = ord && r.legs[i], done = isDone(p);
+    const tag = plan.start === id ? '<small>出発</small>' : plan.end === id ? '<small>終着</small>' : '';
+    // 着く時刻(待つときは窓口に入れる時刻)。待つ・昼休み・間に合わないは短い印で
+    const tm = !l ? '' : l.ok ? `<span class="tm">${PLAN.hm(l.arr + l.wait)}</span>` : `<span class="tm ng">${esc(l.why === '間に合わない' ? '間に合わない' : l.why)}</span>`;
+    const mk = l && l.ok && l.wait >= 1 ? `<span class="mk">${l.why === '昼休み中' ? '昼' : '待'}${Math.round(l.wait)}分</span>` : '';
+    const cls = [done ? 'done' : '', i === nextI ? 'next' : '', l && !l.ok ? 'ng' : '', ord ? '' : 'un'].filter(Boolean).join(' ');
+    return `<li data-id="${esc(id)}" class="${cls}"><span class="no">${ord ? i + 1 : '・'}</span><span class="nm">${esc(short(p.o.name))}${tag}${done ? '<small>済</small>' : ''}</span>${mk}${tm}
+      <span class="ctl">${ord ? `<button type="button" data-a="up" aria-label="上へ"${i ? '' : ' disabled'}>▲</button><button type="button" data-a="dn" aria-label="下へ"${i < n - 1 ? '' : ' disabled'}>▼</button>` : ''}<button type="button" data-a="rm" aria-label="外す">✕</button></span></li>`;
   }).join('') + '</ol>';
+  if (ord) h += `<div class="hint">局を押すと、移動の時間・距離と Googleマップの道案内が出ます</div>`;
   h += `<div class="cr">平日として、9:00〜16:00(貯金の窓口)と昼休みで計算した目安です。局によって違うことがあります。<br>経路:© openrouteservice.org by HeiGIT|地図データ:© OpenStreetMap contributors|背景:地理院タイル</div>`;
   const q = $('#q') ? $('#q').value : '';
   $('#panel').innerHTML = h;
@@ -307,12 +303,12 @@ function initMap() {
     map.addSource('pts', { type: 'geojson', data: EMPTY });
     // 計画では、行く局(未訪問)を濃く大きく、訪問済み(赤)は小さく
     const r = s => ['interpolate', ['linear'], ['zoom'], 5, 1.6 * s, 10, 3.5 * s, 14, 6.5 * s];
-    map.addLayer({ id: 'pt-o', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['c', 'n']]], paint: { 'circle-radius': r(.6), 'circle-color': '#fff', 'circle-stroke-color': '#9a9a96', 'circle-stroke-width': 1 } });
-    map.addLayer({ id: 'pt-v', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['v', 'x']]], paint: { 'circle-radius': r(.55), 'circle-color': '#d7261e', 'circle-opacity': .75, 'circle-stroke-color': '#fff', 'circle-stroke-width': .5 } });
-    map.addLayer({ id: 'pt-u', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 'u'], paint: { 'circle-radius': r(.9), 'circle-color': '#4d4d4b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'pt-o', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['c', 'n']]], paint: { 'circle-radius': r(.55), 'circle-color': '#fff', 'circle-stroke-color': '#b5aaa0', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'pt-v', type: 'circle', source: 'pts', filter: ['in', ['get', 'k'], ['literal', ['v', 'x']]], paint: { 'circle-radius': r(.55), 'circle-color': '#c8b6a6', 'circle-stroke-color': '#fff', 'circle-stroke-width': .5 } });
+    map.addLayer({ id: 'pt-u', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 'u'], paint: { 'circle-radius': r(.9), 'circle-color': '#5b4b40', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     map.addLayer({ id: 'lab', type: 'symbol', source: 'pts', minzoom: 12, filter: ['==', ['get', 'k'], 'u'], layout: { 'icon-image': ['concat', 'l:', ['get', 'nm']], 'icon-anchor': 'left', 'icon-offset': ['literal', [8, 0]] } });
     map.addSource('route', { type: 'geojson', data: EMPTY, attribution: '経路:© openrouteservice.org by HeiGIT' });
-    map.addLayer({ id: 'route-l', type: 'line', source: 'route', filter: ['==', ['get', 't'], 'line'], paint: { 'line-color': '#1f4e9c', 'line-width': 3.5, 'line-opacity': .8 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+    map.addLayer({ id: 'route-l', type: 'line', source: 'route', filter: ['==', ['get', 't'], 'line'], paint: { 'line-color': '#8f4a1f', 'line-width': 3.5, 'line-opacity': .7 }, layout: { 'line-join': 'round', 'line-cap': 'round' } });
     map.addLayer({ id: 'route-n', type: 'symbol', source: 'route', filter: ['==', ['get', 't'], 'pt'], layout: { 'icon-image': ['concat', 'r:', ['get', 'c'], ':', ['get', 'n']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['-', 0, ['get', 'i']] } });
     ready = true;
     if (P.length) { map.getSource('pts').setData(ptsGeo()); draw(); if (plan.ids.length) fitRoute(); }
@@ -334,12 +330,13 @@ const ptsGeo = () => ({ type: 'FeatureCollection', features: P.map((p, i) => ({ 
 function draw() {
   if (!ready) return;
   const F = [], cs = plan.ids.map(id => { const p = pOf(id); return p ? [p.lon, p.lat] : null; }).filter(Boolean);
-  if (cs.length > 1) F.push({ type: 'Feature', properties: { t: 'line' }, geometry: line || { type: 'LineString', coordinates: cs } });
-  const ctx = ctxOf(), r = ctx && plan.ids.length ? PLAN.evaluate(plan.ids.map((_, i) => i), ctx) : null;
+  const ctx = ctxOf(), r = plan.ordered && ctx && plan.ids.length ? PLAN.evaluate(plan.ids.map((_, i) => i), ctx) : null;
+  // 順番を出すまでは線を引かず、入れた局に輪を付けるだけ
+  if (r && cs.length > 1) F.push({ type: 'Feature', properties: { t: 'line' }, geometry: line || { type: 'LineString', coordinates: cs } });
   plan.ids.forEach((id, i) => {
     const p = pOf(id); if (!p) return;
-    const c = isDone(p) ? 'd' : r && !r.legs[i].ok ? 'g' : 'n';
-    F.push({ type: 'Feature', properties: { t: 'pt', n: String(i + 1), c, i, id }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
+    const c = !r ? 'u' : isDone(p) ? 'd' : !r.legs[i].ok ? 'g' : 'n';
+    F.push({ type: 'Feature', properties: { t: 'pt', n: r ? String(i + 1) : '', c, i, id }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
   });
   map.getSource('route').setData({ type: 'FeatureCollection', features: F });
 }
@@ -355,11 +352,11 @@ function makeImage(id) {
     // 順番の番号:紺の丸に白い数字(訪問済みは赤、間に合わないは灰色)
     const [, col, n] = id.split(':'), fs = 12 * dpr;
     g.font = `800 ${fs}px system-ui,sans-serif`;
-    const h = 22 * dpr, w = Math.max(h, Math.ceil(g.measureText(n).width) + 10 * dpr);
+    const h = (col === 'u' ? 16 : 22) * dpr, w = Math.max(h, Math.ceil(g.measureText(n).width) + 10 * dpr);
     c.width = w + 3 * dpr; c.height = h + 3 * dpr;
     g.beginPath(); g.roundRect(1.5 * dpr, 1.5 * dpr, w, h, h / 2);
-    g.fillStyle = col === 'd' ? '#d7261e' : col === 'g' ? '#8a8f99' : '#1f4e9c'; g.fill();
-    g.lineWidth = 2 * dpr; g.strokeStyle = '#fff'; g.stroke();
+    if (col === 'u') { g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3 * dpr; g.strokeStyle = '#8f4a1f'; g.stroke(); }
+    else { g.fillStyle = col === 'd' ? '#c8b6a6' : col === 'g' ? '#a89f97' : '#8f4a1f'; g.fill(); g.lineWidth = 2 * dpr; g.strokeStyle = '#fff'; g.stroke(); }
     g.font = `800 ${fs}px system-ui,sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(n, 1.5 * dpr + w / 2, 1.5 * dpr + h / 2 + .5 * dpr);
   } else if (id.startsWith('l:')) {
@@ -368,7 +365,7 @@ function makeImage(id) {
     c.width = Math.ceil(g.measureText(s).width) + 6 * dpr; c.height = fs + 6 * dpr;
     g.font = `500 ${fs}px system-ui,sans-serif`; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(s, 3 * dpr, c.height / 2);
-    g.fillStyle = '#4d4d4b'; g.fillText(s, 3 * dpr, c.height / 2);
+    g.fillStyle = '#5b4b40'; g.fillText(s, 3 * dpr, c.height / 2);
   } else return;
   map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: dpr });
 }
@@ -377,7 +374,15 @@ function openPopup(p) {
   const o = p.o, id = o.id, inn = inPlan(id);
   const st = [o.state !== '営業中' ? o.state : '', outReason(o), o.type !== '郵便局' ? o.type : '', o.lunch ? '昼休み ' + o.lunch : ''].filter(Boolean).join('・');
   const town = P.filter(x => x.k === 'u' && x.o.jis === o.jis && !inPlan(x.o.id)).length;
-  const h = `<div class="pp"><div class="t">${esc(o.name)}</div><div class="s">${esc(o.addr || '')}</div>${st ? `<div class="s">${esc(st)}</div>` : ''}${isDone(p) ? `<div class="s"><b style="color:#d7261e">訪問済み</b> ${esc(p.e.date || '')}</div>` : ''}
+  // 順番が決まっていれば、その局までの移動と Googleマップの道案内
+  let leg = '';
+  const ctx = plan.ordered && inn ? ctxOf() : null, i = plan.ids.indexOf(id);
+  if (ctx) {
+    const l = PLAN.evaluate(plan.ids.map((_, k) => k), ctx).legs[i], prev = i ? pOf(plan.ids[i - 1]) : null;
+    leg = `<div class="leg"><b>${i + 1}番目</b> ${PLAN.hm(l.arr)}着${l.wait ? `・${Math.round(l.wait)}分待ち` : ''}・${PLAN.hm(l.dep)}発${l.ok ? '' : `・<span class="late">${esc(l.why)}</span>`}</div>` +
+      (prev ? `<div class="s">${esc(short(prev.o.name))}から ${mins(l.move)}・${km(ctx.dist(i - 1, i))}</div><a class="g" href="${PLAN.gmaps([prev.lon, prev.lat], [p.lon, p.lat], plan.prof)}" target="_blank" rel="noopener">Googleマップで道案内</a>` : '');
+  }
+  const h = `<div class="pp"><div class="t">${esc(o.name)}</div><div class="s">${esc(o.addr || '')}</div>${st ? `<div class="s">${esc(st)}</div>` : ''}${isDone(p) ? `<div class="s"><b>訪問済み</b> ${esc(p.e.date || '')}</div>` : ''}${leg}
     <div class="b">${inn ? `<button type="button" data-pa="rm">外す</button>` : `<button type="button" class="p" data-pa="add">入れる</button>`}<button type="button" data-pa="start">出発にする</button><button type="button" data-pa="end">終着にする</button>
     ${o.jis && town ? `<button type="button" data-pa="town">${esc(o.town)}の未訪問 ${town}局を入れる</button>` : ''}</div></div>`;
   popup = new maplibregl.Popup({ maxWidth: '300px', offset: 10 }).setLngLat([p.lon, p.lat]).setHTML(h).addTo(map);
@@ -394,7 +399,7 @@ $('#panel').addEventListener('click', ev => {
   const t = ev.target;
   if (t.id === 'run') return optimizeRun();
   if (t.id === 'line') return lineRun();
-  if (t.id === 'clear') { if (confirm('入れた局を全部外しますか?')) { plan.ids = []; plan.start = plan.end = ''; changed(); } return; }
+  if (t.id === 'clear') { if (confirm('入れた局を全部外しますか?')) { plan.ids = []; plan.start = plan.end = ''; changed(false, true); } return; }
   const sz = t.closest('[data-sz]'); if (sz) return setMH(+sz.dataset.sz);
   const ad = t.closest('[data-add]'); if (ad) { const id = ad.dataset.add; inPlan(id) ? remove(id) : add(id); const p = pOf(id); if (ready && p) map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 13) }); return; }
   const li = t.closest('li[data-id]'); if (!li) return;
@@ -405,8 +410,8 @@ $('#panel').addEventListener('click', ev => {
 });
 $('#panel').addEventListener('change', ev => {
   const t = ev.target;
-  if (t.id === 'cStart') { if (t.value) setStart(t.value); else { plan.start = ''; changed(); } }
-  else if (t.id === 'cEnd') { if (t.value) setEnd(t.value); else { plan.end = ''; changed(); } }
+  if (t.id === 'cStart') { if (t.value) setStart(t.value); else { plan.start = ''; changed(false, true); } }
+  else if (t.id === 'cEnd') { if (t.value) setEnd(t.value); else { plan.end = ''; changed(false, true); } }
   else if (t.id === 'cTime') { plan.time = t.value; changed(true); }
   else if (t.id === 'cProf') { plan.prof = t.value; changed(); }
   else if (t.id === 'cStay') { plan.stay = Math.max(0, Math.min(60, +t.value || 0)); changed(true); }
