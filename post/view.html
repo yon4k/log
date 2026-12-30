@@ -88,6 +88,11 @@
   .fullhead b{font-size:26px;color:var(--accent);margin-right:2px}
   .fullhead small{color:var(--sub);margin-left:4px}
   table.of.full .cd{width:3.2em}
+  details.grp .cnt small.upto{font-weight:500;color:var(--sub);margin-left:4px}
+  table.of.town .rk{width:2.4em;color:var(--sub);font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
+  table.of.town .rt{width:7.5em;text-align:right}
+  table.of.town .rt b{font-size:16px;color:var(--accent);font-variant-numeric:tabular-nums}
+  table.of.town .rt .ad{display:block}
   table.of.full.fy .cd{width:5.2em}
   .sortbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
   .sortbar>span{font-size:12px;color:var(--sub);margin-right:2px}
@@ -119,7 +124,7 @@
 <script src="post.js"></script>
 <script>
 'use strict';
-const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['full', '全局訪問'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
+const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['town', '市区町村'], ['full', '全局訪問'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
 let tab = new URLSearchParams(location.search).get('tab') || store.get(KEY.tab, 'list');
 if (!TABS.some(t => t[0] === tab)) tab = 'list';
 const openKeys = new Set();
@@ -246,6 +251,38 @@ function sortBar(tabk, opts) {
 }
 const PREF_SORT = [['code', '県番号', 1], ['n', '訪問局数', -1], ['rate', '訪問率', -1]];
 const FULL_SORT = [['date', '達成日(年ごと)', -1], ['jis', '市区町村コード', 1]];
+const TOWN_SORT = [['rate', '訪問率', -1], ['n', '訪問局数', -1], ['t', '局数', -1], ['jis', '市区町村コード', 1]];
+const SORTS = { pref: PREF_SORT, full: FULL_SORT, town: TOWN_SORT };
+let townZero = false; // まだ1局も訪問していない市区町村も出すか
+let townNoFull = false; // 全局訪問(100%)の市区町村を除くか
+
+// ---- 市区町村ごとの訪問率 ----
+R.town = () => {
+  if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
+  if (!orows) obuild();
+  const G = new Map();
+  for (const r of orows) {
+    if (!isTarget(r.o) || !r.o.jis) continue;
+    const g = G.get(r.o.jis) || { j: r.o.jis, o: r.o, t: 0, v: 0 };
+    g.t++; if (r.e) g.v++;
+    G.set(r.o.jis, g);
+  }
+  // 訪問した局が1つでもある市区町村(いまは対象外になった局の訪問も数える。上の集計と同じ数え方)
+  const seen = new Set(orows.filter(r => r.e && r.o.jis).map(r => r.o.jis));
+  const all = [...G.values()].map(g => ({ ...g, r: g.v / g.t, seen: seen.has(g.j) }));
+  const s = sortState('town', TOWN_SORT);
+  const cmp = s.k === 'jis' ? (a, b) => a.j.localeCompare(b.j) * s.d
+    : s.k === 'n' ? (a, b) => (a.v - b.v) * s.d || (a.r - b.r) * s.d || a.j.localeCompare(b.j)
+    : s.k === 't' ? (a, b) => (a.t - b.t) * s.d || (a.r - b.r) * s.d || a.j.localeCompare(b.j)
+    : (a, b) => (a.r - b.r) * s.d || (a.v - b.v) * s.d || a.j.localeCompare(b.j);
+  const zero = all.filter(g => !g.seen).length, full = all.filter(g => g.v === g.t).length;
+  const L = all.filter(g => (townZero || g.seen) && !(townNoFull && g.v === g.t)).sort(cmp);
+  const head = `<div class="fullhead"><b>${nf(all.length - zero)}</b> / ${nf(all.length)} 市区町村に訪問<small>(${pct(all.length - zero, all.length)})</small></div>`;
+  return head + sortBar('town', TOWN_SORT) + `<div class="sortbar"><span>しぼる</span><button type="button" class="chip${townNoFull ? ' on' : ''}" data-townfull="1">全局訪問(100%)を除く${full ? `(${nf(full)})` : ''}</button></div>` + `<table class="of town">${L.map((g, i) =>
+    `<tr data-jis="${esc(g.j)}"><td class="rk">${i + 1}</td><td><span class="onm">${esc(g.o.pref + g.o.town)}</span><span class="ad">${esc(g.j)}</span></td>
+      <td class="rt"><b>${(g.r * 100).toFixed(g.r === 1 ? 0 : 1)}%</b><span class="ad">${g.v} / ${g.t}局</span>${bar(g.v, g.t)}</td></tr>`).join('')}</table>` +
+    (zero ? `<p><button type="button" class="chip" data-townzero="1">${townZero ? 'まだ1局も訪問していない市区町村を隠す' : `まだ1局も訪問していない市区町村も出す(${nf(zero)})`}</button></p>` : '');
+};
 
 R.pref = L => {
   const G = groupBy(L, e => e.pref), s = sortState('pref', PREF_SORT);
@@ -283,8 +320,9 @@ R.year = L => {
   if (!ys.length) return EMPTY;
   const max = Math.max(...ys.map(y => G.get(y).length)), fp = firstPrefs();
   return ys.map(y => {
-    const Y = G.get(y);
-    return grp(y, `${esc(y)}年${bar(Y.length, max)}`, `${nf(Y.length)}局`, () => {
+    const Y = G.get(y), upto = Math.max(0, ...Y.map(e => +e.no || 0));
+    // その年の最後の通番(何局目まで回ったか)
+    return grp(y, `${esc(y)}年${bar(Y.length, max)}`, `${nf(Y.length)}局${upto ? ` <small class="upto">〜#${upto}</small>` : ''}`, () => {
       const M = groupBy(Y, e => e.date.slice(5, 7)), mm = Math.max(...[...M.values()].map(x => x.length));
       const nw = [...fp].filter(([, e]) => e.date.startsWith(y)).map(([p]) => p);
       return `<div class="ycard"><div class="row"><span><b>${new Set(Y.map(e => e.pref)).size}</b> 都道府県</span></div>` +
@@ -484,10 +522,12 @@ $('#panel').addEventListener('click', ev => {
   // 局一覧:訪問済みは記録を開く、未訪問はその局で記録を始める(どちらも確かめてから)
   const sb = ev.target.closest('[data-sort]');
   if (sb) {
-    const tk = sb.dataset.sort, opts = tk === 'pref' ? PREF_SORT : FULL_SORT, cur = sortState(tk, opts), k = sb.dataset.sk;
+    const tk = sb.dataset.sort, opts = SORTS[tk], cur = sortState(tk, opts), k = sb.dataset.sk;
     sorts[tk] = cur.k === k ? { k, d: -cur.d } : { k, d: opts.find(o => o[0] === k)[2] };
     store.set(SORTKEY, sorts); render(); return;
   }
+  if (ev.target.closest('[data-townzero]')) { townZero = !townZero; render(); return; }
+  if (ev.target.closest('[data-townfull]')) { townNoFull = !townNoFull; render(); return; }
   const tj = ev.target.closest('tr[data-jis]');
   if (tj) { if (!ev.target.closest('a')) location.href = 'map.html?jis=' + encodeURIComponent(tj.dataset.jis); return; }
   const tr = ev.target.closest('tr[data-oid]');
