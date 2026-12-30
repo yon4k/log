@@ -14,6 +14,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../common.css">
 <style>
+  .seq{display:flex;align-items:baseline;gap:6px;margin:0 0 10px;padding:6px 12px;background:var(--accent-soft);border-radius:12px}
+  .seq .sl{font-size:13px;color:var(--accent);font-weight:700}
+  .seq b{font-size:32px;line-height:1.1;color:var(--accent);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .seq .ss{font-size:14px;color:var(--accent)}
+  .seq .sh{font-size:12px;color:var(--sub)}
+  .seq .sh.warn{color:var(--warn);font-weight:700}
+  .seq .seqe{margin-left:auto;align-self:center;border:1px solid var(--accent);background:var(--card);color:var(--accent);border-radius:999px;padding:3px 12px;font:inherit;font-size:13px;cursor:pointer}
   #f-code{font-size:26px;font-weight:700;letter-spacing:.18em;font-variant-numeric:tabular-nums;padding:8px 12px}
   .office{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-input);padding:10px 12px;margin-bottom:10px}
   .office.seen{border-left-color:var(--warn)}
@@ -42,6 +49,8 @@
   <div class="banner" id="editBanner" hidden><span class="grow" id="editLabel">記録を編集中</span></div>
 
   <form class="card" id="form" autocomplete="off" novalidate>
+    <!-- 通番(何局目か)を大きく -->
+    <div class="seq"><span class="sl">通番</span><b id="seqNo"></b><span class="ss">局目</span><span class="sh" id="seqHint"></span><button type="button" class="seqe" id="seqEdit">変える</button></div>
     <div class="row2">
       <div class="field" data-k="date"><label for="f-date">日付</label>
         <input id="f-date" type="date" required>
@@ -61,17 +70,16 @@
         <select id="f-pref"></select></div>
     </div>
 
-    <div class="field"><label for="f-note">備考</label>
-      <textarea id="f-note" maxlength="2000"></textarea></div>
-
     <details class="more" id="more">
-      <summary>通番・位置</summary>
+      <summary>通番を手で変える・位置・備考</summary>
       <div class="field"><label for="f-no">通番</label>
         <input id="f-no" type="text" inputmode="numeric">
         <div class="hint" id="noHint"></div></div>
       <div class="field"><label for="f-pos">位置(緯度, 経度)</label>
         <input id="f-pos" placeholder="35.6581, 139.7017">
         <div class="hint" id="posHint"></div></div>
+      <div class="field"><label for="f-note">備考</label>
+        <textarea id="f-note" maxlength="2000"></textarea></div>
     </details>
 
     <div class="hint" id="saveHint"></div>
@@ -112,6 +120,7 @@ $('#gear').onclick = () => openSettings(reload);
 $('#f-pref').innerHTML = '<option value=""></option>' + PREFS.map(p => `<option>${p}</option>`).join('');
 
 const editing = () => Log.all.find(x => x.id === editId) || null;
+$('#seqEdit').onclick = () => { $('#more').open = true; inp('no').focus(); };
 const maxNo = () => Log.all.reduce((m, e) => Math.max(m, e.no || 0), 0);
 const stateWarn = o => o.state !== '営業中';
 
@@ -230,6 +239,10 @@ function refresh() {
   inp('no').placeholder = editId ? '' : `次は #${maxNo() + 1}`;
   $('#noHint').textContent = dup ? `#${e.no} はほかの記録でも使っています` : editId ? '' : '空なら自動で振る';
   $('#noHint').className = 'hint' + (dup ? ' warn' : '');
+  // 上の大きな通番:入れた番号、なければ次に振る番号
+  $('#seqNo').textContent = '#' + (e.no || (editId ? '?' : maxNo() + 1));
+  $('#seqHint').textContent = dup ? 'ほかの記録と重なっています' : e.no || editId ? '' : '自動';
+  $('#seqHint').className = 'sh' + (dup ? ' warn' : '');
 
   const ph = $('#posHint');
   ph.className = 'hint';

@@ -71,6 +71,8 @@ button{font:inherit}
 .list li:active{background:var(--accent-soft)}
 .list .l1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .list .no{color:var(--sub);font-size:12px;min-width:2.6em}
+/* 郵便局は通番(何局目か)が大事なので、一覧でも目立たせる */
+.k-post .list .no{color:var(--accent);font-size:15px;font-weight:700;min-width:3.2em;font-variant-numeric:tabular-nums}
 .list .d{font-size:13px;color:var(--sub)}
 .list .main{font-weight:500}
 .list .l2{font-size:12px;color:var(--sub);margin-top:1px}
