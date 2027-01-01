@@ -57,8 +57,7 @@ const LOGS = [
     links: [['記録', 'bus/'], ['振り返り', 'bus/view.html']] },
   { kind: 'post', name: '郵便局', unit: '局', color: '#8f4a1f', cache: 'log.post.all',
     links: [['記録', 'post/'], ['振り返り', 'post/view.html'], ['地図', 'post/map.html'], ['計画', 'post/plan.html']] },
-  { kind: 'island', name: '島', unit: '回', color: '#56731f', cache: 'log.island.all',
-    links: [['記録', 'island/']] },
+  // 島の記録は、いったん休み(ページは island/ に残してある)。島の局は郵便局の振り返りの「島」タブで見る
 ];
 
 function render() {

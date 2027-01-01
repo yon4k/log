@@ -62,52 +62,13 @@
 <script src="../common.js"></script>
 <script src="../ship/ports.js"></script>
 <script src="../flight/airports.js"></script>
+<script src="isl.js"></script>
 <script src="island.js"></script>
 <script>
 'use strict';
 $('#ic').innerHTML = ICON.island;
 $('#gear').innerHTML = ICON.gear;
 $('#gear').onclick = () => openSettings();
-
-// ---- 島の面の中か(面から約200m以内も島の中とみなす:海沿いの局のため) --------------
-const TOL = 0.002;
-function prep(f) {
-  let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
-  for (const poly of f.geometry.coordinates) for (const [x, y] of poly[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  return { id: f.properties.id, polys: f.geometry.coordinates, bb: [x0 - TOL * 2, y0 - TOL, x1 + TOL * 2, y1 + TOL] };
-}
-function inRing(x, y, r) {
-  let c = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, yi] = r[i], [xj, yj] = r[j];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
-function nearRing(x, y, r, k) { // 緯度で横を縮めた距離(度)
-  let m = Infinity;
-  for (let i = 1; i < r.length; i++) {
-    const ax = r[i - 1][0] * k, ay = r[i - 1][1], bx = r[i][0] * k, by = r[i][1], px = x * k, py = y;
-    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
-    const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
-    m = Math.min(m, Math.hypot(px - ax - t * dx, py - ay - t * dy));
-  }
-  return m;
-}
-function islandAt(F, lon, lat) {
-  const k = Math.cos(lat * Math.PI / 180);
-  let best = null, bd = TOL;
-  for (const f of F) {
-    const [x0, y0, x1, y1] = f.bb;
-    if (lon < x0 || lon > x1 || lat < y0 || lat > y1) continue;
-    for (const p of f.polys) {
-      if (inRing(lon, lat, p[0]) && !p.slice(1).some(h => inRing(lon, lat, h))) return f.id;
-      const d = nearRing(lon, lat, p[0], k);
-      if (d < bd) { bd = d; best = f.id; }
-    }
-  }
-  return best;
-}
 
 // ---- 局の位置:この端末に郵便局のページが残した局マスタがあれば、それを使う -------------
 async function postMaster() {
@@ -145,7 +106,7 @@ async function build() {
   const ev = []; // { iid, date, kind: post|arr|dep, how, text }
   const need = new Set(posts.map(e => pcOf.get(e.pref)).filter(Boolean));
   const F = new Map();
-  await Promise.all([...need].map(async pc => { const g = await Shapes.load(pc); F.set(pc, g ? g.features.map(prep) : []); }));
+  await Promise.all([...need].map(async pc => { const g = await Shapes.load(pc); F.set(pc, g ? g.features.map(islPrep) : []); }));
   let noPos = 0;
   for (const e of posts) {
     if (!e.date) continue;

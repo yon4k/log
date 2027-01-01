@@ -122,9 +122,10 @@
 
 <script src="../common.js"></script>
 <script src="post.js"></script>
+<script src="../island/isl.js"></script>
 <script>
 'use strict';
-const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['town', '市区町村'], ['full', '全局訪問'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
+const TABS = [['list', '一覧'], ['pref', '都道府県'], ['office', '局一覧'], ['town', '市区町村'], ['full', '全局訪問'], ['island', '島'], ['todo', '案件'], ['year', '年ごと'], ['after', '局のその後'], ['mile', '節目']];
 let tab = new URLSearchParams(location.search).get('tab') || store.get(KEY.tab, 'list');
 if (!TABS.some(t => t[0] === tab)) tab = 'list';
 const openKeys = new Set();
@@ -472,6 +473,49 @@ R.full = () => {
   return head + sortBar('full', FULL_SORT) + Y.map(([y, L], i) => grp('full' + y, y === '日付なし' ? y : y + '年', `${L.length}`, () => `<table class="of full">${L.map(x => row(x)).join('')}</table>`, i < 2)).join('');
 };
 
+// ---- 島 ----
+// 島マスタ(KV)と島の面(island/shape)に局の位置を重ねて、島ごとの局と訪問状況を出す
+let islOf = null, islMsg = '島のデータを読み込み中…';
+const ISL_SORT = [['code', '県の順', 1], ['rate', '訪問率', -1], ['t', '局数', -1]];
+SORTS.island = ISL_SORT;
+let islCount = true, islNoFull = false, islSeen = false;
+R.island = () => {
+  if (!Master.list.length) return '<p class="empty">局マスタを読み込むと表示できます</p>';
+  if (!islOf) return `<p class="empty">${esc(islMsg)}</p>`;
+  if (!orows) obuild();
+  const G = new Map();
+  for (const r of orows) {
+    const iid = islOf.get(r.o.id), o = iid && Isl.byId.get(iid);
+    if (!o) continue;
+    if (!G.has(iid)) G.set(iid, { o, L: [], t: 0, v: 0, seen: false, i: Isl.list.indexOf(o) });
+    const g = G.get(iid);
+    g.L.push(r);
+    if (isTarget(r.o)) { g.t++; if (r.e) g.v++; }
+    if (r.e) g.seen = true;
+  }
+  const A = [...G.values()].filter(g => g.t || g.seen);
+  const B = A.filter(g => !islCount || g.o.count);
+  const tv = B.reduce((s, g) => s + g.v, 0), tt = B.reduce((s, g) => s + g.t, 0);
+  const full = B.filter(g => g.t && g.v === g.t).length, seen = B.filter(g => g.seen).length;
+  const s = sortState('island', ISL_SORT);
+  const cmp = s.k === 'rate' ? (a, b) => ((a.t ? a.v / a.t : 0) - (b.t ? b.v / b.t : 0)) * s.d || (a.v - b.v) * s.d || a.i - b.i
+    : s.k === 't' ? (a, b) => (a.t - b.t) * s.d || a.i - b.i
+    : (a, b) => (a.i - b.i) * s.d;
+  const L = B.filter(g => !(islNoFull && g.t && g.v === g.t) && !(islSeen && !g.seen)).sort(cmp);
+  const head = `<div class="fullhead"><b>${nf(seen)}</b> / ${nf(B.length)} 島に訪問<small>(局のある${islCount ? '数える' : ''}島のうち)・全局訪問 ${nf(full)} 島</small></div>` +
+    `<div class="osum">島の局:対象 <b>${nf(tt)}</b> 局のうち 訪問済み <b>${nf(tv)}</b> 局(${pct(tv, tt)})</div>`;
+  const chips = `<div class="sortbar"><span>しぼる</span><button type="button" class="chip${islCount ? ' on' : ''}" data-isl="count">数える島だけ</button><button type="button" class="chip${islSeen ? ' on' : ''}" data-isl="seen">訪問した島だけ</button><button type="button" class="chip${islNoFull ? ' on' : ''}" data-isl="full">全局訪問を除く${full ? `(${nf(full)})` : ''}</button></div>`;
+  let pref = '';
+  return head + sortBar('island', ISL_SORT) + chips + (L.length ? L.map(g => {
+    const o = g.o, done = g.t && g.v === g.t;
+    const ph = s.k === 'code' && o.pref !== pref ? `<div class="ghead">${esc(pref = o.pref)}</div>` : '';
+    return ph + grp('isl' + o.id, `${esc(o.name)}<small>${esc((s.k === 'code' ? '' : o.pref + ' ') + o.town)}${o.count ? '' : '・数えない'}${g.t - g.v ? `・未訪問 ${g.t - g.v} 局` : ''}</small>${bar(g.v, g.t)}`,
+      `${done ? '<b class="full">全局訪問</b> ' : ''}${g.v} / ${g.t}`,
+      () => `<div class="kv"><span class="k">${esc(o.law)}</span>${esc(o.group || '')}${o.alias.length ? '・' + esc(o.alias.join('・')) + 'を含む' : ''}</div>` + otable(g.L.filter(r => oshown.has(r.k)), false));
+  }).join('') : '<p class="empty">表示する島がありません</p>') +
+  '<p class="muted" style="font-size:12px;margin-top:10px">島の範囲は国土数値情報(離島振興対策実施地域・行政区域)を加工したもの。局の位置が島の面(約200mの余白つき)の中にある局を、島の局としています。</p>';
+};
+
 // ---- 案件(まだ訪問していない、新しく開いた局) ----
 // その局が、ある日に開いていたか(開局・再開の日より前で、その前の閉鎖日より後なら、閉まっていた)
 const openAt = (o, t) => !o.opened || t >= o.opened || (o.openKind.includes('再開') && !!o.shut && t < o.shut);
@@ -539,6 +583,8 @@ $('#panel').addEventListener('click', ev => {
   if (ev.target.closest('[data-townfull]')) { townNoFull = !townNoFull; render(); return; }
   if (ev.target.closest('[data-towncity]')) { townCity = !townCity; render(); return; }
   if (ev.target.closest('[data-town23]')) { town23 = !town23; render(); return; }
+  const ib = ev.target.closest('[data-isl]');
+  if (ib) { const k = ib.dataset.isl; if (k === 'count') islCount = !islCount; else if (k === 'seen') islSeen = !islSeen; else islNoFull = !islNoFull; render(); return; }
   const tj = ev.target.closest('tr[data-jis]');
   if (tj) { if (!ev.target.closest('a')) location.href = 'map.html?jis=' + encodeURIComponent(tj.dataset.jis); return; }
   const tr = ev.target.closest('tr[data-oid]');
@@ -575,19 +621,34 @@ async function load(full = false) {
   const rs = await Promise.allSettled([
     Master.update(),
     Log.sync({ full, onProgress: n => { st.textContent = `記録を読み込み中…(${nf(n)}件)`; } }),
+    Isl.update(),
   ]);
   $('#full').disabled = false;
   // 変わったときだけ描き直す(見ている地図や折りたたみを動かさないため)
-  if (rs[0].value || JSON.stringify(Log.all) !== before) renderAll();
+  const islCh = await loadIslands(rs[2].status === 'rejected' ? rs[2].reason : null);
+  if (rs[0].value || islCh || JSON.stringify(Log.all) !== before) renderAll();
   const bad = rs.find(r => r.status === 'rejected');
   st.textContent = bad ? '最新を確認できませんでした(保存してある記録を表示しています)' : '';
   if (bad) toast(bad.reason.message, true); else if (full) toast('すべて読み直しました');
 }
 $('#full').onclick = () => load(true);
 
+// 島:島マスタと局マスタがそろったら、局ごとの島を決める。変わったら true
+let islKey = '';
+async function loadIslands(err) {
+  if (!Isl.list.length) { islMsg = err ? err.message : '島マスタがありません'; return tab === 'island'; }
+  if (!Master.list.length) return false;
+  const k = Master.v + '|' + Isl.v;
+  if (k === islKey && islOf) return false;
+  islMsg = '島の面と局の位置を重ねています…';
+  try { islOf = await officeIslands(Master.list, Master.v); islKey = k; return true; }
+  catch (e) { islMsg = '島の面を読み込めませんでした'; return tab === 'island'; }
+}
+
 (async () => {
   renderTabs();
-  await Master.loadSaved();
+  await Promise.all([Master.loadSaved(), Isl.loadSaved()]);
+  await loadIslands();
   renderAll();
   if (needsSetup()) openSettings(() => load()); else load();
 })();
