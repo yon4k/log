@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<title>島:取り込み | log</title>
+<link rel="icon" href="../favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px}
+  .bar label{display:flex;gap:4px;align-items:center;font-size:14px}
+  .cand{list-style:none;margin:0;padding:0}
+  .cand li{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:9px 2px}
+  .cand li.had{opacity:.55}
+  .cand input[type=checkbox]{width:20px;height:20px;margin-top:3px;flex:none;accent-color:var(--accent)}
+  .cand .b{flex:1;min-width:0}
+  .cand .t{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+  .cand .t b{font-size:16px}
+  .cand .d{font-variant-numeric:tabular-nums}
+  .cand .s{font-size:12px;color:var(--sub);word-break:break-all}
+  .cand select{font:inherit;font-size:14px;padding:3px 6px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .pill{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--accent-soft)}
+  .pill.warn{background:#fdecea;color:var(--warn)}
+  .yr{font-size:13px;font-weight:700;color:var(--accent);margin:14px 0 2px}
+  progress{width:100%;height:10px}
+</style>
+</head>
+<body class="k-island">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span><a href="./">島</a><span class="muted">/</span>取り込み</h1>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <section class="card">
+    <h2>郵便局・船・飛行機の記録から、上陸の候補を出す</h2>
+    <p class="muted" style="margin:0 0 8px">島の局を訪問した日、島の港に船で着いた・島から出た日、島の空港に着いた・島から出た日を集めます。
+      同じ島で日が続いていれば1回の上陸にまとめ、島から出た日で区切ります。選んだ分だけ島の記録にします(自動では作りません)。</p>
+    <div class="actions"><button class="btn grow" id="run" type="button">候補を出す</button></div>
+    <progress id="prog" hidden max="1" value="0"></progress>
+    <div class="hint" id="msg"></div>
+  </section>
+
+  <section class="card" id="res" hidden>
+    <h2>候補 <span class="muted" id="sum"></span></h2>
+    <div class="bar">
+      <label><input type="checkbox" id="onlyNew" checked>記録のない上陸だけ</label>
+      <label><input type="checkbox" id="onlyCount">数える島だけ</label>
+      <button class="btn sub" id="all" type="button">全部選ぶ</button>
+      <button class="btn sub" id="none" type="button">選ぶのをやめる</button>
+    </div>
+    <div id="list"></div>
+    <div class="hint" id="saveHint" style="margin-top:10px"></div>
+    <div class="actions"><button class="btn grow" id="save" type="button" disabled>選んだ分を記録する</button></div>
+  </section>
+</main>
+
+<script src="../common.js"></script>
+<script src="../ship/ports.js"></script>
+<script src="../flight/airports.js"></script>
+<script src="island.js"></script>
+<script>
+'use strict';
+$('#ic').innerHTML = ICON.island;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings();
+
+// ---- 島の面の中か(面から約200m以内も島の中とみなす:海沿いの局のため) --------------
+const TOL = 0.002;
+function prep(f) {
+  let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
+  for (const poly of f.geometry.coordinates) for (const [x, y] of poly[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return { id: f.properties.id, polys: f.geometry.coordinates, bb: [x0 - TOL * 2, y0 - TOL, x1 + TOL * 2, y1 + TOL] };
+}
+function inRing(x, y, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function nearRing(x, y, r, k) { // 緯度で横を縮めた距離(度)
+  let m = Infinity;
+  for (let i = 1; i < r.length; i++) {
+    const ax = r[i - 1][0] * k, ay = r[i - 1][1], bx = r[i][0] * k, by = r[i][1], px = x * k, py = y;
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+    m = Math.min(m, Math.hypot(px - ax - t * dx, py - ay - t * dy));
+  }
+  return m;
+}
+function islandAt(F, lon, lat) {
+  const k = Math.cos(lat * Math.PI / 180);
+  let best = null, bd = TOL;
+  for (const f of F) {
+    const [x0, y0, x1, y1] = f.bb;
+    if (lon < x0 || lon > x1 || lat < y0 || lat > y1) continue;
+    for (const p of f.polys) {
+      if (inRing(lon, lat, p[0]) && !p.slice(1).some(h => inRing(lon, lat, h))) return f.id;
+      const d = nearRing(lon, lat, p[0], k);
+      if (d < bd) { bd = d; best = f.id; }
+    }
+  }
+  return best;
+}
+
+// ---- 局の位置:この端末に郵便局のページが残した局マスタがあれば、それを使う -------------
+async function postMaster() {
+  try {
+    const db = await new Promise((ok, ng) => { const r = indexedDB.open('log-post', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
+    const s = await new Promise((ok, ng) => { const r = db.transaction('kv').objectStore('kv').get('master'); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
+    db.close();
+    if (!s) return null;
+    const d = JSON.parse(await new Response(new Blob([s.buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    return new Map(d.rows.map(r => [r[0], { name: r[2], pref: r[3], lat: r[13] ? +r[13] : null, lon: r[14] ? +r[14] : null }]));
+  } catch { return null; }
+}
+
+// ---- 候補を作る -----------------------------------------------------------------------
+const dnum = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
+let C = [];
+
+async function build() {
+  const msg = $('#msg'), prog = $('#prog');
+  prog.hidden = false; prog.removeAttribute('value');
+  const say = t => { msg.textContent = t; };
+  say('島マスタを読んでいます…');
+  await Isl.loadSaved(); await Isl.update().catch(e => { if (!Isl.list.length) throw e; });
+  const pcOf = new Map(); for (const o of Isl.islands()) pcOf.set(o.pref, o.id.slice(0, 2));
+
+  say('島の記録を読んでいます…');
+  await Log.sync();
+  say('郵便局の記録を読んでいます…(少し時間がかかります)');
+  const posts = await fetchAll('post', n => say(`郵便局の記録を読んでいます…(${n}件)`));
+  const ships = await fetchAll('ship').catch(() => []);
+  const flights = await fetchAll('flight').catch(() => []);
+  const PM = await postMaster();
+
+  say('島の面と重ねています…');
+  const ev = []; // { iid, date, kind: post|arr|dep, how, text }
+  const need = new Set(posts.map(e => pcOf.get(e.pref)).filter(Boolean));
+  const F = new Map();
+  await Promise.all([...need].map(async pc => { const g = await Shapes.load(pc); F.set(pc, g ? g.features.map(prep) : []); }));
+  let noPos = 0;
+  for (const e of posts) {
+    if (!e.date) continue;
+    const pc = pcOf.get(e.pref); if (!pc) continue;
+    const m = PM && PM.get(e.oid);
+    const lat = m && m.lat != null ? m.lat : e.lat, lon = m && m.lon != null ? m.lon : e.lon;
+    if (lat == null || lon == null) { noPos++; continue; }
+    const iid = islandAt(F.get(pc) || [], lon, lat);
+    if (iid) ev.push({ iid, date: e.date, kind: 'post', how: '', text: e.name });
+  }
+  const landOf = (tbl, k) => { const p = tbl[k]; return p && p.land && !p.land.startsWith('本-') && Isl.byId.has(p.land) ? p.land : ''; };
+  for (const e of ships) {
+    if (!e.date) continue;
+    const a = landOf(PORTS, e.to), d = landOf(PORTS, e.from), t = `${e.from || '?'}→${e.to || '?'}${e.ship ? ' ' + e.ship : ''}`;
+    if (a) ev.push({ iid: a, date: e.date, kind: 'arr', how: '船', text: t });
+    if (d) ev.push({ iid: d, date: e.date, kind: 'dep', how: '船', text: t });
+  }
+  for (const e of flights) {
+    if (!e.date) continue;
+    const a = landOf(AIRPORTS, e.to), d = landOf(AIRPORTS, e.from);
+    const nm = c => AIRPORTS[c] ? AIRPORTS[c].name : c, t = `${nm(e.from)}→${nm(e.to)}${e.flight ? ' ' + (e.code || '') + e.flight : ''}`;
+    if (a) ev.push({ iid: a, date: e.date, kind: 'arr', how: '飛行機', text: t });
+    if (d) ev.push({ iid: d, date: e.date, kind: 'dep', how: '飛行機', text: t });
+  }
+
+  // 島ごとに日付順に並べて、上陸にまとめる。島から出たら区切る。日が2日以上空いたら区切る
+  const byIsl = new Map();
+  for (const x of ev) { if (!byIsl.has(x.iid)) byIsl.set(x.iid, []); byIsl.get(x.iid).push(x); }
+  const order = { arr: 0, post: 1, dep: 2 };
+  C = [];
+  for (const [iid, L] of byIsl) {
+    L.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
+    let cur = null;
+    for (const x of L) {
+      if (cur && (cur.closed || dnum(x.date) - dnum(cur.end) > 1) && !(cur.closed && x.kind === 'dep' && x.date === cur.end)) cur = null;
+      if (!cur) { cur = { iid, start: x.date, end: x.date, ev: [], closed: false }; C.push(cur); }
+      cur.end = x.date; cur.ev.push(x);
+      if (x.kind === 'dep') cur.closed = true;
+    }
+  }
+  for (const c of C) {
+    const o = Isl.byId.get(c.iid);
+    c.o = o;
+    c.nights = dnum(c.end) - dnum(c.start);
+    c.stay = c.nights > 0 ? '宿泊' : '日帰り';
+    const a = c.ev.find(x => x.kind === 'arr') || c.ev.find(x => x.kind === 'dep');
+    c.how = a ? a.how : '';
+    c.src = c.ev[0].kind === 'post' ? '郵便局から' : c.ev[0].how === '船' ? '船から' : '飛行機から';
+    c.had = Log.all.find(e => e.iid === c.iid && e.date >= c.start && e.date <= c.end) || null;
+    c.on = !c.had;
+  }
+  C.sort((a, b) => a.start.localeCompare(b.start) || a.o.name.localeCompare(b.o.name, 'ja'));
+  prog.hidden = true;
+  const np = new Set(C.map(c => c.iid)).size;
+  say(`${C.length}回の上陸(${np}島)が見つかりました。` + (PM ? '' : '局の位置は記録の位置を使いました(郵便局のページをこの端末で開いておくと、局マスタの位置を使えます)。') + (noPos ? `位置のない郵便局の記録 ${noPos}件は見ていません。` : ''));
+  render();
+}
+
+// ---- 表示 ------------------------------------------------------------------------------
+function visible() {
+  return C.filter(c => (!$('#onlyNew').checked || !c.had) && (!$('#onlyCount').checked || c.o.count));
+}
+function render() {
+  $('#res').hidden = false;
+  const V = visible();
+  let y = '', h = '';
+  for (const c of V) {
+    const i = C.indexOf(c);
+    if (c.start.slice(0, 4) !== y) { y = c.start.slice(0, 4); h += `${h ? '</ul>' : ''}<div class="yr">${y}年</div><ul class="cand">`; }
+    const posts = c.ev.filter(x => x.kind === 'post').map(x => x.text), moves = c.ev.filter(x => x.kind !== 'post').map(x => x.text);
+    const det = [...new Set(moves)].concat(posts.length ? [`局 ${posts.length}:${[...new Set(posts)].join('・')}`] : []).join(' / ');
+    h += `<li class="${c.had ? 'had' : ''}"><input type="checkbox" data-i="${i}" ${c.on ? 'checked' : ''} ${c.had ? 'disabled' : ''}>
+      <div class="b"><div class="t"><b>${esc(c.o.name)}</b><span class="d">${esc(c.start.replace(/-/g, '/'))}${c.end !== c.start ? '〜' + esc(c.end.slice(5).replace('-', '/')) : ''}</span>
+        <select data-i="${i}" data-k="stay">${STAYS.map(s => `<option${s === c.stay ? ' selected' : ''}>${s}</option>`).join('')}</select>
+        <select data-i="${i}" data-k="how"><option value=""${c.how ? '' : ' selected'}>行き方?</option>${HOWS.map(s => `<option${s === c.how ? ' selected' : ''}>${s}</option>`).join('')}</select>
+        ${c.o.count ? '' : '<span class="pill warn">数えない</span>'}${c.had ? '<span class="pill">記録あり</span>' : ''}</div>
+        <div class="s">${esc(c.o.pref + ' ' + c.o.town)}・${esc(det)}</div></div></li>`;
+  }
+  $('#list').innerHTML = h ? h + '</ul>' : '<p class="muted">候補はありません</p>';
+  const n = C.filter(c => c.on && !c.had).length;
+  $('#sum').textContent = `(${V.length}件を表示・${n}件を選択中)`;
+  $('#save').disabled = !n;
+  $('#save').textContent = n ? `選んだ ${n} 件を記録する` : '選んだ分を記録する';
+}
+$('#list').addEventListener('change', ev => {
+  const el = ev.target, c = C[+el.dataset.i];
+  if (!c) return;
+  if (el.type === 'checkbox') c.on = el.checked;
+  else if (el.dataset.k === 'stay') c.stay = el.value;
+  else if (el.dataset.k === 'how') c.how = el.value;
+  render();
+});
+$('#onlyNew').onchange = render;
+$('#onlyCount').onchange = render;
+$('#all').onclick = () => { visible().forEach(c => { if (!c.had) c.on = true; }); render(); };
+$('#none').onclick = () => { C.forEach(c => { c.on = false; }); render(); };
+
+// ---- 記録する -------------------------------------------------------------------------
+// 通番(何島目か)は、初めての島にだけ、日付の古い順に、今ある最大の番号の次から振る
+$('#save').onclick = async () => {
+  const L = C.filter(c => c.on && !c.had).sort((a, b) => a.start.localeCompare(b.start));
+  if (!L.length || !confirm(`${L.length}件を島の記録にします。よろしいですか?`)) return;
+  const seen = new Set(Log.all.map(e => e.iid));
+  let no = Log.maxNo(), done = 0;
+  $('#save').disabled = true;
+  const sh = $('#saveHint');
+  try {
+    for (const c of L) {
+      const first = !seen.has(c.iid); seen.add(c.iid);
+      const body = { date: c.start, no: first ? String(++no) : '', iid: c.iid, name: c.o.name, pref: c.o.pref,
+        stay: c.stay, nights: c.stay === '宿泊' && c.nights > 0 ? String(c.nights) : '', how: c.how, trip: '', src: c.src, note: '' };
+      const saved = (await api('/island/entries', { method: 'POST', body })).entry;
+      Log.upsert(saved); c.had = saved; c.on = false;
+      sh.textContent = `記録しています…(${++done}/${L.length})`;
+    }
+    toast(`${done}件を記録しました`);
+    sh.textContent = '';
+  } catch (e) {
+    toast(e.message, true);
+    sh.textContent = `${done}件を記録したところで止まりました。もう一度押すと、残りを記録します。`;
+  }
+  render();
+};
+
+$('#run').onclick = async () => {
+  $('#run').disabled = true;
+  try { await build(); } catch (e) { $('#msg').textContent = e.message; toast(e.message, true); $('#prog').hidden = true; }
+  $('#run').disabled = false;
+};
+if (needsSetup()) openSettings();
+</script>
+</body>
+</html>
