@@ -8,6 +8,7 @@ body.k-flight{ --accent:#1e4f8f; --accent-soft:#e8eef6; }
 body.k-ship  { --accent:#127079; --accent-soft:#e4f1f2; }
 body.k-bus   { --accent:#14513d; --accent-soft:#e7f0ec; }
 body.k-post  { --accent:#8f4a1f; --accent-soft:#f5ebe2; }
+body.k-island{ --accent:#56731f; --accent-soft:#eef2e2; }
 
 [hidden]{display:none !important}
 *{box-sizing:border-box}
@@ -72,7 +73,7 @@ button{font:inherit}
 .list .l1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .list .no{color:var(--sub);font-size:12px;min-width:2.6em}
 /* 郵便局は通番(何局目か)が大事なので、一覧でも目立たせる */
-.k-post .list .no{color:var(--accent);font-size:15px;font-weight:700;min-width:3.2em;font-variant-numeric:tabular-nums}
+.k-post .list .no,.k-island .list .no{color:var(--accent);font-size:15px;font-weight:700;min-width:3.2em;font-variant-numeric:tabular-nums}
 .list .d{font-size:13px;color:var(--sub)}
 .list .main{font-weight:500}
 .list .l2{font-size:12px;color:var(--sub);margin-top:1px}

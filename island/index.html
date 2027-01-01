@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="島ログ">
+<title>島 | log</title>
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" href="../favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .seq{display:flex;align-items:baseline;gap:6px;margin:0 0 10px;padding:6px 12px;background:var(--accent-soft);border-radius:12px;flex-wrap:wrap}
+  .seq .sl{font-size:13px;color:var(--accent);font-weight:700}
+  .seq b{font-size:32px;line-height:1.1;color:var(--accent);font-variant-numeric:tabular-nums}
+  .seq .ss{font-size:14px;color:var(--accent)}
+  .seq .sh{font-size:12px;color:var(--sub)}
+  .seq .sh.warn{color:var(--warn);font-weight:700}
+  .isl{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-input);padding:10px 12px;margin-bottom:10px}
+  .isl .nm{font-size:19px;font-weight:700;line-height:1.4}
+  .isl .ad{font-size:13px;color:var(--sub)}
+  .isl .alert{color:var(--accent);font-weight:700;font-size:14px;margin-top:6px}
+  .isl .chg{float:right;border:1px solid var(--accent);background:var(--card);color:var(--accent);border-radius:999px;padding:2px 11px;font:inherit;font-size:13px;cursor:pointer}
+  .pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .pill{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--accent-soft)}
+  .pill.warn{background:#fdecea;color:var(--warn)}
+  .pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r-input);padding:8px 10px;margin-bottom:6px;cursor:pointer;color:var(--ink)}
+  .pick small{display:block;color:var(--sub);font-size:12px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:5em;font:inherit;font-size:15px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:var(--r-input);padding:9px 10px;cursor:pointer}
+  .seg button.on{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:700}
+  details.more{border-top:1px solid var(--line);margin:4px 0 10px}
+  details.more>summary{cursor:pointer;font-size:13px;color:var(--accent);padding:8px 0}
+  .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+</style>
+</head>
+<body class="k-island">
+<header class="top"><div class="in">
+  <h1><span id="ic"></span><a href="../">log</a><span class="muted">/</span>島</h1>
+  <nav class="n3"><a class="on" href="./">記録</a></nav>
+  <button class="icon-btn" id="gear" type="button" aria-label="設定"></button>
+</div></header>
+
+<main>
+  <div class="banner" id="editBanner" hidden><span class="grow" id="editLabel">記録を編集中</span></div>
+
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <!-- 通番(何島目か)。初めての島だけに振る -->
+    <div class="seq"><span class="sl" id="seqL">通番</span><b id="seqNo"></b><span class="ss" id="seqS">島目</span><span class="sh" id="seqHint"></span></div>
+
+    <div class="field"><label for="f-date">日付(泊まったときは着いた日)</label>
+      <input id="f-date" type="date" required>
+      <div class="hint" id="dateHint"></div></div>
+
+    <div class="isl" id="isl" hidden></div>
+    <div class="field" id="findBox"><label for="find">島</label>
+      <input id="find" type="search" placeholder="島名・市町村・県(例:三宅 / 五島)" enterkeyhint="search">
+      <div id="found" style="margin-top:8px"></div></div>
+
+    <div class="field"><label>泊まり</label>
+      <div class="seg" id="stay"></div></div>
+    <div class="field" id="nightsBox" hidden><label for="f-nights">泊数(分かれば)</label>
+      <input id="f-nights" type="text" inputmode="numeric" placeholder="例:2"></div>
+    <div class="field"><label>行き方</label>
+      <div class="seg" id="how"></div></div>
+    <div class="field"><label for="f-trip">旅程</label>
+      <input id="f-trip" list="trips" placeholder="例:202611三宅島_茅刈">
+      <datalist id="trips"></datalist>
+      <div class="hint" id="tripHint"></div></div>
+
+    <details class="more" id="more">
+      <summary>通番を手で変える・備考</summary>
+      <div class="field"><label for="f-no">通番(初めての島だけ)</label>
+        <input id="f-no" type="text" inputmode="numeric">
+        <div class="hint" id="noHint"></div></div>
+      <div class="field"><label for="f-note">備考</label>
+        <textarea id="f-note" maxlength="2000"></textarea></div>
+    </details>
+
+    <div class="hint" id="saveHint"></div>
+    <div class="actions">
+      <button class="btn grow" id="save" type="submit">保存</button>
+      <button class="btn sub" id="cancel" type="button" hidden>新規に戻る</button>
+      <button class="btn danger" id="del" type="button" hidden>削除</button>
+    </div>
+  </form>
+
+  <section class="card">
+    <h2>直近の記録 <span class="muted" id="count"></span></h2>
+    <ul class="list" id="recent"></ul>
+    <div class="foot"><span class="muted" id="status"></span></div>
+  </section>
+</main>
+
+<script src="../common.js"></script>
+<script src="island.js"></script>
+<script>
+'use strict';
+const inp = k => $('#f-' + k);
+let editId = null;
+let isl = null;      // 選んでいる島(島マスタの1件)
+let want = '';       // 島マスタが届くまで覚えておく島ID
+let stay = '日帰り', how = '';
+let src = '手入力';
+let masterMsg = '', masterBusy = true;
+
+$('#ic').innerHTML = ICON.island;
+$('#gear').innerHTML = ICON.gear;
+$('#gear').onclick = () => openSettings(reload);
+const editing = () => Log.all.find(x => x.id === editId) || null;
+
+// ---- 選ぶボタン(泊まり・行き方) ----
+function seg(el, list, cur, allowEmpty) {
+  el.innerHTML = list.map(v => `<button type="button" class="${v === cur ? 'on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  el.dataset.empty = allowEmpty ? '1' : '';
+}
+$('#stay').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; stay = b.dataset.v; refresh(); };
+$('#how').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; how = how === b.dataset.v ? '' : b.dataset.v; refresh(); };
+
+// ---- フォーム ----
+function readForm() {
+  return {
+    date: inp('date').value, no: plain(inp('no').value).replace(/\D/g, ''),
+    iid: isl ? isl.id : want, name: isl ? isl.name : (editing() || {}).name || '', pref: isl ? isl.pref : (editing() || {}).pref || '',
+    stay, nights: stay === '宿泊' ? plain(inp('nights').value).replace(/\D/g, '') : '', how,
+    trip: inp('trip').value.trim(), src, note: inp('note').value.trim(),
+  };
+}
+function fillForm(e) {
+  for (const k of ['date', 'no', 'nights', 'trip', 'note']) inp(k).value = e[k] == null ? '' : String(e[k]);
+  stay = e.stay || '日帰り'; how = e.how || ''; src = e.src || '手入力';
+  want = e.iid || '';
+  isl = Isl.byId.get(want) || null;
+  refresh();
+}
+function newForm(keep = {}) {
+  editId = null;
+  $('#more').open = false;
+  fillForm({ date: keep.date || today(), how: keep.how || '', trip: keep.trip || '' });
+  setMode();
+}
+function choose(o) {
+  isl = o; want = '';
+  $('#find').value = ''; $('#found').innerHTML = '';
+  refresh();
+}
+['date', 'no', 'nights', 'trip', 'note'].forEach(k => inp(k).addEventListener('input', refresh));
+$('#form').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.isComposing) ev.preventDefault(); });
+
+// ---- 島を探す ----
+let findTimer;
+function renderFound() {
+  const words = plain($('#find').value).split(/\s+/).filter(Boolean);
+  if (!words.length) { $('#found').innerHTML = ''; return; }
+  if (!Isl.list.length) { $('#found').innerHTML = `<p class="muted">${esc(masterMsg || '島マスタを読み込み中…')}</p>`; return; }
+  const hit = [];
+  for (const o of Isl.islands()) {
+    const name = plain(o.name), t = o.t || (o.t = [o.name, ...o.alias, o.pref, o.town, o.group].map(plain).join(' '));
+    if (words.every(w => t.includes(w))) hit.push([name.startsWith(words[0]) ? 0 : name.includes(words[0]) ? 1 : 2, o]);
+  }
+  hit.sort((a, b) => a[0] - b[0] || (b[1].area || 0) - (a[1].area || 0));
+  $('#found').innerHTML = hit.slice(0, 15).map(([, o]) => {
+    const n = Log.landings(o.id).length;
+    return `<button type="button" class="pick" data-iid="${esc(o.id)}">${esc(o.name)}${o.alias.length ? `<span class="muted">(${esc(o.alias.join('・'))})</span>` : ''}${n ? ` <span class="pill">上陸 ${n}回</span>` : ''}<small>${esc(islandSub(o))}</small></button>`;
+  }).join('') + (hit.length > 15 ? `<p class="muted">ほか ${hit.length - 15} 島。言葉を足すと絞れます</p>` : hit.length ? '' : '<p class="muted">見つかりません</p>');
+}
+$('#find').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(renderFound, 150); });
+$('#found').addEventListener('click', ev => { const b = ev.target.closest('[data-iid]'); if (b) choose(Isl.byId.get(b.dataset.iid)); });
+$('#isl').addEventListener('click', ev => { if (ev.target.closest('.chg')) { isl = null; want = ''; refresh(); $('#find').focus(); } });
+
+// ---- 表示の更新 ----
+function islHTML(o, e) {
+  const L = Log.landings(o.id, editId);
+  const before = L.filter(x => (x.date || '') <= (e.date || '9999'));
+  const pills = [`<span class="pill">${esc(o.law)}</span>`];
+  if (countPill(o)) pills.push(countPill(o));
+  return `<button type="button" class="chg">変える</button><div class="nm">${esc(o.name)}</div>
+    <div class="ad">${esc(islandSub(o))}${o.alias.length ? '・' + esc(o.alias.join('・')) + 'を含む' : ''}</div>
+    <div class="pills">${pills.join('')}</div>` +
+    (L.length ? `<div class="alert">${before.length + 1}回目の上陸です(初上陸 ${esc(L[0].date)}${L[0].no ? '・#' + L[0].no : ''})</div>` : '');
+}
+function firstTime(e) { return !!e.iid && !Log.landings(e.iid, editId).length; }
+
+function problem(e) {
+  if (!e.date) return '日付を入れてください';
+  if (!e.iid) return '島を選んでください';
+  if (!isl && !Isl.list.length) return masterBusy ? '島マスタを読み込み中です' : '';
+  return '';
+}
+
+function refresh() {
+  const e = readForm();
+  seg($('#stay'), STAYS, stay);
+  seg($('#how'), HOWS, how);
+  $('#nightsBox').hidden = stay !== '宿泊';
+
+  $('#isl').hidden = !isl;
+  $('#findBox').hidden = !!isl;
+  if (isl) $('#isl').innerHTML = islHTML(isl, e);
+  else if (want && !Isl.list.length) { $('#isl').hidden = false; $('#isl').innerHTML = `<div class="nm">${esc(e.name || want)}</div><div class="ad">島マスタを読み込み中…</div>`; }
+
+  const n = Log.all.filter(x => x.date === e.date && x.id !== editId).length;
+  $('#dateHint').textContent = n ? `この日 ${n}島` : '';
+
+  // 通番:初めての島だけ。2回目以降は「n回目」を出す
+  const first = firstTime(e), cur = editing();
+  const dup = e.no && Log.all.some(x => x.id !== editId && String(x.no) === e.no);
+  if (!e.iid) { $('#seqL').textContent = '通番'; $('#seqNo').textContent = '#' + (Log.maxNo() + 1); $('#seqS').textContent = '島目'; $('#seqHint').textContent = '初めての島なら'; }
+  else if (first || e.no) {
+    $('#seqL').textContent = '通番'; $('#seqS').textContent = '島目';
+    $('#seqNo').textContent = '#' + (e.no || (cur && cur.no) || Log.maxNo() + 1);
+    $('#seqHint').textContent = dup ? 'ほかの記録と重なっています' : first ? '初上陸' : '';
+  } else {
+    const L = Log.landings(e.iid, editId), k = L.filter(x => (x.date || '') <= e.date).length + 1;
+    $('#seqL').textContent = ''; $('#seqNo').textContent = k; $('#seqS').textContent = '回目の上陸'; $('#seqHint').textContent = '通番なし';
+  }
+  $('#seqHint').className = 'sh' + (dup ? ' warn' : '');
+  inp('no').placeholder = first && !editId ? `次は #${Log.maxNo() + 1}` : '';
+  $('#noHint').textContent = dup ? `#${e.no} はほかの記録でも使っています` : first ? '空なら自動で振る' : '2回目以降の上陸は空のまま';
+  $('#noHint').className = 'hint' + (dup ? ' warn' : '');
+
+  const trips = Log.trips();
+  $('#trips').innerHTML = trips.map(t => `<option value="${esc(t)}">`).join('');
+  $('#tripHint').textContent = e.trip && !/^\d{6}\S+/.test(e.trip) ? '形は「西暦年月+行先_要素」(例:202611三宅島_茅刈)' : e.trip && !trips.includes(e.trip) ? '新しい旅程です' : '';
+  $('#tripHint').className = 'hint' + (e.trip && !/^\d{6}\S+/.test(e.trip) ? ' warn' : '');
+
+  const p = problem(e), sh = $('#saveHint');
+  sh.textContent = e.iid ? p : '';
+  sh.className = 'hint' + (p ? ' warn' : '');
+  $('#save').disabled = !!p;
+  store.set(KEY.draft, { id: editId, e });
+}
+
+function setMode() {
+  const ed = !!editId;
+  for (const id of ['editBanner', 'cancel', 'del']) $('#' + id).hidden = !ed;
+  $('#save').textContent = ed ? '更新' : '保存';
+  if (ed) { const e = editing(); $('#editLabel').textContent = e ? `${e.no ? '#' + e.no + ' ' : ''}${e.name} を編集中` : '記録を編集中'; }
+  refresh();
+}
+
+// ---- 直近の記録 ----
+function renderRecent() {
+  const L = Log.all.slice(0, 30);
+  const isls = new Set(Log.all.map(e => e.iid)).size;
+  $('#count').textContent = Log.all.length ? `(${isls}島・${Log.all.length}回)` : '';
+  $('#recent').innerHTML = L.length ? L.map(e => {
+    const d = dayInfo(e.date);
+    const k = e.no ? '' : Log.landings(e.iid).filter(x => entryAsc(x, e) <= 0).length;
+    return `<li data-id="${esc(e.id)}">
+      <div class="l1"><span class="no">${e.no ? '#' + e.no : ''}</span>
+        <span class="d">${esc(d.y)}/${esc(d.md)}<span class="${d.cls}">(${esc(d.w)})</span></span>
+        <span class="main">${esc(e.name)}</span><span class="muted">${e.stay === '宿泊' ? '宿泊' + (e.nights ? e.nights + '泊' : '') : ''}${k ? ` ${k}回目` : ''}</span></div>
+      <div class="l2">${esc([e.pref, e.how, e.trip, e.note].filter(Boolean).join(' · '))}</div></li>`;
+  }).join('') : '<li class="muted">まだ記録がありません</li>';
+}
+$('#recent').addEventListener('click', ev => {
+  const li = ev.target.closest('li[data-id]');
+  const e = li && Log.all.find(x => x.id === li.dataset.id);
+  if (e) startEdit(e);
+});
+function startEdit(e) {
+  editId = e.id;
+  fillForm(e);
+  $('#more').open = !!e.note;
+  setMode();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---- 保存・削除 ----
+let saving = false;
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const e = readForm();
+  if (saving || problem(e)) return;
+  if (!e.no && firstTime(e) && !editId) e.no = String(Log.maxNo() + 1); // 初めての島だけ通番を振る
+  const same = Log.all.find(x => x.id !== editId && x.iid === e.iid && x.date === e.date);
+  if (same && !confirm(`${e.name} は ${e.date} にもう記録があります。\nそれでも保存しますか?`)) return;
+  saving = true; $('#save').disabled = true; $('#save').textContent = '保存中…';
+  let ok = false;
+  try {
+    const path = '/island/entries' + (editId ? '/' + editId : '');
+    const saved = (await api(path, { method: editId ? 'PATCH' : 'POST', body: e })).entry;
+    toast(`${saved.no ? '#' + saved.no + ' ' : ''}${saved.name} を${editId ? '更新' : '保存'}しました`);
+    Log.upsert(saved);
+    ok = true;
+    if (goBack()) { store.del(KEY.draft); return; }
+    newForm(editId ? {} : { date: e.date, how: e.how, trip: e.trip }); // 続けて入れられるように、日付と旅程は残す
+    renderRecent();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    saving = false;
+    if (!ok) setMode();
+  }
+});
+$('#cancel').onclick = () => { if (goBack(false)) store.del(KEY.draft); else newForm(); };
+$('#del').onclick = async () => {
+  const e = editing(), id = editId;
+  if (!confirm(`${e ? `${e.date} ${e.name}` : 'この記録'} を削除しますか?\n(Notionのゴミ箱に移ります。約30日は元に戻せます)`)) return;
+  try {
+    await api('/island/entries/' + id, { method: 'DELETE' });
+    Log.remove(id);
+    toast('削除しました');
+    if (goBack()) { store.del(KEY.draft); return; }
+    newForm(); renderRecent();
+  } catch (err) { toast(err.message, true); }
+};
+
+// ---- 読み込み ----
+function masterReady() {
+  masterBusy = false; masterMsg = '';
+  if (want || isl) isl = Isl.byId.get(isl ? isl.id : want) || null;
+  refresh(); renderFound();
+}
+async function reload() {
+  const st = $('#status');
+  st.textContent = '最新の記録を確認中…';
+  const jobs = [
+    Isl.update().then(ch => { if (ch) masterReady(); }).catch(e => {
+      if (!Isl.list.length) { masterBusy = false; masterMsg = e.message; refresh(); }
+      throw e;
+    }),
+    Log.sync(n => { st.textContent = `記録を読み込み中…(${n}件)`; }).then(() => { renderRecent(); refresh(); }),
+  ];
+  const bad = (await Promise.allSettled(jobs)).find(r => r.status === 'rejected');
+  st.textContent = bad ? '最新を確認できませんでした(保存してある記録を表示しています)' : '';
+  if (bad) toast(bad.reason.message, true);
+}
+
+async function init() {
+  const dr = store.get(KEY.draft, null);
+  const keep = dr && dr.e && (dr.id ? Log.all.some(x => x.id === dr.id) : dr.e.iid || dr.e.note || dr.e.trip);
+  const ready = Isl.loadSaved();
+  if (keep) { editId = dr.id || null; fillForm(dr.e); setMode(); } else newForm();
+  renderRecent();
+  if (await ready) masterReady();
+
+  // ?edit=記録ID(振り返りから) / ?iid=島ID&date=…(地図や案内から)
+  const sp = new URLSearchParams(location.search), q = sp.get('edit'), iid = sp.get('iid'), d = sp.get('date');
+  if (q || iid) history.replaceState(null, '', location.pathname + (BACK ? '?back=' + encodeURIComponent(BACK) : ''));
+  if (q) { const hit = Log.all.find(x => x.id === q); if (hit) startEdit(hit); }
+  else if (iid) {
+    newForm({ date: /^\d{4}-\d\d-\d\d$/.test(d || '') ? d : '' });
+    src = ['郵便局から', '船から', '飛行機から'].includes(sp.get('src')) ? sp.get('src') : '手入力';
+    want = iid; isl = Isl.byId.get(iid) || null; refresh();
+  }
+  if (needsSetup()) { openSettings(reload); return; }
+  reload();
+}
+init();
+</script>
+</body>
+</html>

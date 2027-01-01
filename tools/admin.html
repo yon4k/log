@@ -60,6 +60,7 @@
     <button class="sub" data-setup="ship">船の列を作る</button>
     <button class="sub" data-setup="bus">バスに通番の列を足す</button>
     <button class="sub" data-setup="post">郵便局の列を作る</button>
+    <button class="sub" data-setup="island">島の列を作る</button>
   </div>
   <div class="out" id="setupOut"></div>
 </section>
@@ -117,6 +118,16 @@
   <div class="row"><button class="sub" id="xRun">書き出す</button></div>
   <div class="out" id="xOut"></div>
 </section>
+
+<section>
+  <h2>7. 島:島マスタを送る</h2>
+  <p class="note"><code>08_島/02_OUTPUT/島マスタ.csv</code> を選ぶと、Cloudflare に新しい版として置きます。島のページは、次に開いたときに新しい版を読み込みます。</p>
+  <label for="iFile">島マスタ(島マスタ.csv)</label>
+  <input id="iFile" type="file" accept=".csv,text/csv">
+  <div class="row"><button id="iRun" disabled>送る</button></div>
+  <div class="out" id="iOut"></div>
+</section>
+
 
 </main>
 <script>
@@ -432,6 +443,43 @@ $('#mRun').onclick = async () => {
     out.innerHTML = `<span class="ok">${esc(`${r.meta.count.toLocaleString()}件を送りました(${Math.round(r.meta.size / 1024)}KB)。`)}</span>`;
     mData = null; $('#mFile').value = '';
   } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; $('#mRun').disabled = false; }
+};
+
+// ---- 7. 島マスタを送る ----
+// 列の並びは island/island.js の Isl.set と合わせる
+const ICOLS = ['島ID', '島名', '別名・含む島', '都道府県', '市町村', '群島・地域', '法の区分', '法定離島', '架橋', '数える', '面', '面積km2', '緯度', '経度'];
+let iData = null;
+$('#iFile').onchange = async () => {
+  const f = $('#iFile').files[0], out = $('#iOut');
+  iData = null; $('#iRun').disabled = true; out.textContent = '';
+  if (!f) return;
+  try {
+    const rows = parseCSV(await readText(f)), head = rows[0].map(h => h.trim());
+    const ix = ICOLS.map(c => head.indexOf(c));
+    const lack = ICOLS.filter((c, i) => ix[i] < 0);
+    if (lack.length) throw new Error('列が足りません:' + lack.join('、'));
+    const list = rows.slice(1).filter(r => r.some(x => x.trim())).map(r => ix.map(i => (r[i] ?? '').trim()));
+    const bad = list.filter(r => !/^(\d\d|本)-./.test(r[0]) || !r[1]);
+    if (bad.length) throw new Error(`島ID・島名が正しくない行が ${bad.length} 件あります\n` + bad.slice(0, 5).map(r => r.slice(0, 2).join(' ')).join('\n'));
+    if (new Set(list.map(r => r[0])).size !== list.length) throw new Error('同じ島IDの行が重なっています');
+    const { meta } = await apiRaw('/island/master?meta=1');
+    iData = list;
+    const n = list.filter(r => r[9] === 'はい').length;
+    out.textContent = `島の数:${list.length}行(数える島 ${n})\n今置いてあるもの:${meta ? `${meta.count}行(${fmtV(meta.v)} に送信)` : 'まだありません'}`;
+    $('#iRun').disabled = false;
+  } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; }
+};
+$('#iRun').onclick = async () => {
+  if (!iData) return;
+  const out = $('#iOut');
+  $('#iRun').disabled = true; out.textContent = '送っています…';
+  try {
+    const v = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const body = await new Response(new Blob([JSON.stringify({ v, rows: iData })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    const r = await apiRaw(`/island/master?v=${v}&count=${iData.length}`, { method: 'PUT', body });
+    out.innerHTML = `<span class="ok">${esc(`${r.meta.count}行を送りました(${Math.round(r.meta.size / 1024)}KB)。`)}</span>`;
+    iData = null; $('#iFile').value = '';
+  } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; $('#iRun').disabled = false; }
 };
 
 // ---- 6. 訪問記録を書き出す ----

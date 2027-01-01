@@ -1,6 +1,6 @@
 // log(移動ログ)API — Cloudflare Worker
-// 飛行機・船・バス・郵便局の記録を Notion に読み書きする。
-// パスの先頭(/flight /ship /bus /post)で使うDBを切り替える。
+// 飛行機・船・バス・郵便局・島の記録を Notion に読み書きする。
+// パスの先頭(/flight /ship /bus /post /island)で使うDBを切り替える。
 //
 // 環境変数
 //   NOTION_TOKEN    シークレット  Notion インテグレーションのシークレット
@@ -10,7 +10,8 @@
 //   SHIP_DB_ID      テキスト      船DBのID
 //   BUS_DB_ID       テキスト      バスDB(buslogと共有)のID
 //   POST_DB_ID      テキスト      郵便局DBのID
-//   POST_KV         KVのバインド  郵便局の局マスタの置き場所(/post/master)
+//   ISLAND_DB_ID    テキスト      島DBのID
+//   POST_KV         KVのバインド  郵便局の局マスタ(/post/master)と島マスタ(/island/master)の置き場所
 //   IMPORT_ENABLED  テキスト      "1" のときだけ一括登録(/import)を受け付ける。移行が終わったら消す
 //   ORS_KEY         シークレット  openrouteservice の鍵。郵便局の「回る順番」の距離の表・道の形に使う(/post/route/...)
 
@@ -110,10 +111,36 @@ const KINDS = {
     ],
     title: e => [e.no ? `#${e.no}` : '', e.code, e.name || '郵便局'].filter(Boolean).join(' '),
   },
+  // 島。上陸ごとに1件。通番(何島目か)は、その島に初めて上陸した記録にだけ振る(ページが決めて送る)。
+  // 島の中身(市町村・法の区分など)は島マスタ(/island/master)と iid(島ID)でつなぐ。
+  island: {
+    env: 'ISLAND_DB_ID',
+    setup: true,
+    numbered: false,
+    fields: [
+      { k: 'no',     col: '通番',     t: 'number' },
+      { k: 'date',   col: '日付',     t: 'date' },
+      { k: 'iid',    col: '島ID',     t: 'text',   max: 60 },
+      { k: 'name',   col: '島名',     t: 'text',   max: 60 },
+      { k: 'pref',   col: '都道府県', t: 'select', max: 10 },
+      { k: 'stay',   col: '泊まり',   t: 'select', max: 10 },
+      { k: 'nights', col: '泊数',     t: 'number' },
+      { k: 'how',    col: '行き方',   t: 'select', max: 10 },
+      { k: 'trip',   col: '旅程',     t: 'text',   max: 100 },
+      { k: 'src',    col: 'もと',     t: 'select', max: 20 },
+      { k: 'note',   col: '備考',     t: 'text',   max: 2000 },
+    ],
+    title: e => [e.no ? `#${e.no}` : '', e.name || '島', e.stay === '宿泊' ? '(泊)' : ''].filter(Boolean).join(' '),
+  },
+};
+
+// マスタ(KV)の置き場所。キーの頭で種類を分ける(郵便局は前からのキーのまま)
+const MASTERS = {
+  post:   { pre: '',     label: '局マスタ', max: 8 * 1024 * 1024 },
+  island: { pre: 'isl:', label: '島マスタ', max: 1024 * 1024 },
 };
 
 const TITLE_COL = 'タイトル';
-const MASTER_MAX = 8 * 1024 * 1024; // 局マスタ(圧縮後)の大きさの上限
 const IMPORT_MAX = 25; // 1回の /import で受け付ける件数(Workerの無料枠のサブリクエスト上限50に収めるため)
 
 // ---- 入口 ---------------------------------------------------------------
@@ -162,8 +189,8 @@ async function route(req, env, json, cors) {
 
   const kindName = parts[0];
   const K = KINDS[kindName];
-  if (!K) throw new HttpError(404, '知らないログの種類です(flight / ship / bus / post)');
-  if (kindName === 'post' && parts[1] === 'master' && parts.length === 2) return master(req, env, url, json, cors);
+  if (!K) throw new HttpError(404, '知らないログの種類です(flight / ship / bus / post / island)');
+  if (MASTERS[kindName] && parts[1] === 'master' && parts.length === 2) return master(req, env, url, json, cors, MASTERS[kindName]);
   if (kindName === 'post' && parts[1] === 'route' && parts.length === 3 && m === 'POST') return json(await orsRoute(env, parts[2], await body(req)));
   const db = dbId(env[K.env]);
   if (!db) throw new HttpError(500, `${K.env} が設定されていません`);
@@ -299,19 +326,19 @@ async function setup({ env, K, db }) {
   if (Object.keys(props).length) await notion(env, `/databases/${db}`, 'PATCH', { properties: props });
 }
 
-// ---- 郵便局の局マスタ(KV) -----------------------------------------------
-// 公開してはいけないデータなので、合言葉が合ったときだけ渡す。
+// ---- マスタ(KV):郵便局の局マスタ・島マスタ --------------------------------
+// 公開してはいけないデータなので、合言葉が合ったときだけ渡す。キーの頭は MASTERS の pre。
 //   meta        … 今の版 { v, count, size, prev }
 //   master:<v>  … 中身(gzipで圧縮したJSON)。1つ前の版も残す
-async function master(req, env, url, json, cors) {
-  const kv = env.POST_KV;
-  if (!kv) throw new HttpError(500, '局マスタの置き場所がありません(KVを POST_KV という名前でつないでください)');
-  const meta = await kv.get('meta', 'json');
+async function master(req, env, url, json, cors, M) {
+  const kv = env.POST_KV, pre = M.pre;
+  if (!kv) throw new HttpError(500, `${M.label}の置き場所がありません(KVを POST_KV という名前でつないでください)`);
+  const meta = await kv.get(pre + 'meta', 'json');
   if (req.method === 'GET') {
     if (url.searchParams.get('meta')) return json({ meta: meta ? { v: meta.v, count: meta.count, size: meta.size } : null });
     const want = url.searchParams.get('v') || (meta && meta.v);
-    const buf = want ? await kv.get('master:' + want, 'arrayBuffer') : null;
-    if (!buf) throw new HttpError(404, '局マスタがまだありません(管理ページから送ってください)');
+    const buf = want ? await kv.get(pre + 'master:' + want, 'arrayBuffer') : null;
+    if (!buf) throw new HttpError(404, `${M.label}がまだありません(管理ページから送ってください)`);
     return new Response(buf, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...cors } });
   }
   if (req.method === 'PUT') {
@@ -319,10 +346,10 @@ async function master(req, env, url, json, cors) {
     if (!/^[0-9TZ]{16}$/.test(v) || !(count > 0)) throw new HttpError(400, '版か件数が正しくありません');
     const buf = await req.arrayBuffer();
     const h = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
-    if (buf.byteLength > MASTER_MAX || h[0] !== 0x1f || h[1] !== 0x8b) throw new HttpError(400, '局マスタの形が正しくありません');
-    await kv.put('master:' + v, buf);
-    await kv.put('meta', JSON.stringify({ v, count, size: buf.byteLength, prev: meta ? meta.v : '' }));
-    if (meta && meta.prev && meta.prev !== v) await kv.delete('master:' + meta.prev);
+    if (buf.byteLength > M.max || h[0] !== 0x1f || h[1] !== 0x8b) throw new HttpError(400, `${M.label}の形が正しくありません`);
+    await kv.put(pre + 'master:' + v, buf);
+    await kv.put(pre + 'meta', JSON.stringify({ v, count, size: buf.byteLength, prev: meta ? meta.v : '' }));
+    if (meta && meta.prev && meta.prev !== v) await kv.delete(pre + 'master:' + meta.prev);
     return json({ ok: true, meta: { v, count, size: buf.byteLength } });
   }
   throw new HttpError(404, '見つかりません');
