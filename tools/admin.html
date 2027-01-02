@@ -128,6 +128,19 @@
   <div class="out" id="iOut"></div>
 </section>
 
+<section>
+  <h2>8. 記録をCSVで書き出す(控え)</h2>
+  <p class="note">Notion の記録を、種類ごとに CSV で書き出します。列は Notion の列名のままで、記録ID と作った日時も付けます。郵便局は、局ID で局マスタの列(<code>局マスタ_</code> で始まる列)も付けます。Excel でそのまま開けます(UTF-8・BOM付き)。</p>
+  <div class="row">
+    <button class="sub" data-exp="flight">飛行機</button>
+    <button class="sub" data-exp="ship">船</button>
+    <button class="sub" data-exp="bus">バス</button>
+    <button class="sub" data-exp="post">郵便局</button>
+    <button data-exp="all">4つとも</button>
+  </div>
+  <div class="out" id="eOut"></div>
+</section>
+
 
 </main>
 <script>
@@ -481,6 +494,69 @@ $('#iRun').onclick = async () => {
     iData = null; $('#iFile').value = '';
   } catch (e) { out.innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; $('#iRun').disabled = false; }
 };
+
+// ---- 8. 記録をCSVで書き出す ----
+// 列は worker.js の KINDS と同じ並び(Notion の列名)
+const ECOLS = {
+  flight: [['no', '通番'], ['date', '日付'], ['airline', '航空会社'], ['code', '航空会社コード'], ['flight', '便名'], ['from', '発'], ['to', '着'], ['type', '機材'], ['reg', '機体'], ['fare', '運賃'], ['cabin', 'クラス'], ['note', '備考']],
+  ship: [['no', '通番'], ['date', '日付'], ['company', '運航会社'], ['ship', '船名'], ['from', '発'], ['to', '着'], ['cls', '等級'], ['seat', '席'], ['note', '備考']],
+  bus: [['no', '通番'], ['date', '日付'], ['operator', '事業者'], ['plate', '登録番号'], ['fleet', '社番'], ['from', '乗車'], ['to', '降車'], ['route', '系統'], ['note', '備考']],
+  post: [['no', '通番'], ['date', '日付'], ['code', '局番号'], ['name', '局名'], ['oid', '局ID'], ['pref', '都道府県'], ['lat', '緯度'], ['lon', '経度'], ['note', '備考']],
+};
+const csvQ = v => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function saveCSV(name, rows) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(csvQ).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+// 局マスタ(KV)を読む。局ID → 行
+async function loadMaster() {
+  const { meta } = await apiRaw('/post/master?meta=1');
+  if (!meta) return null;
+  const base = (store.get(LS.api, '') || '').replace(/\/+$/, '');
+  const r = await fetch(`${base}/post/master?v=${meta.v}`, { headers: { 'X-App-Key': store.get(LS.key, '') } });
+  if (!r.ok) throw new Error('局マスタを読み込めませんでした');
+  const d = JSON.parse(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  return { v: meta.v, byId: new Map(d.rows.map(x => [x[0], x])), byCode: new Map(d.rows.filter(x => x[1]).map(x => [x[1], x])) };
+}
+async function exportKind(kind, say) {
+  say(`${NAME[kind]}:読み込み中…`);
+  const all = (await fetchAll(kind)).sort((a, b) => (a.no || 0) - (b.no || 0) || (a.date || '').localeCompare(b.date || '') || (a.created || '').localeCompare(b.created || ''));
+  const C = ECOLS[kind];
+  let head = C.map(c => c[1]).concat(['作った日時', '記録ID']);
+  let rows = all.map(e => C.map(([k]) => e[k]).concat([e.created || '', e.id]));
+  let extra = '';
+  if (kind === 'post') {
+    say('郵便局:局マスタを読み込み中…');
+    const M = await loadMaster().catch(() => null);
+    if (M) {
+      head = head.concat(MCOLS.map(c => '局マスタ_' + c));
+      let miss = 0;
+      rows = rows.map((r, i) => { const e = all[i], m = (e.oid && M.byId.get(e.oid)) || (e.code && M.byCode.get(e.code)); if (!m) miss++; return r.concat(m ? MCOLS.map((c, j) => m[j] ?? '') : MCOLS.map(() => '')); });
+      extra = `局マスタ ${M.v.slice(0, 8)} 版を付けました${miss ? `(局マスタにない記録 ${miss}件)` : ''}`;
+    } else extra = '局マスタを読めなかったので、記録の列だけです';
+  }
+  const n = new Date(), d = `${n.getFullYear()}${String(n.getMonth() + 1).padStart(2, '0')}${String(n.getDate()).padStart(2, '0')}`;
+  saveCSV(`${NAME[kind]}ログ_${d}.csv`, [head].concat(rows));
+  return `${NAME[kind]}:${all.length.toLocaleString()}件${extra ? '・' + extra : ''}`;
+}
+document.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => {
+  const out = $('#eOut'), btns = document.querySelectorAll('[data-exp]');
+  const kinds = b.dataset.exp === 'all' ? ['flight', 'ship', 'bus', 'post'] : [b.dataset.exp];
+  btns.forEach(x => x.disabled = true);
+  const done = [];
+  const say = s => { out.textContent = done.concat([s]).join('\n'); };
+  try {
+    for (const k of kinds) {
+      done.push(await exportKind(k, say));
+      say('');
+      if (kinds.length > 1) await new Promise(r => setTimeout(r, 800)); // 続けて保存するとき、ブラウザが止めないように間をあける
+    }
+    out.innerHTML = '<span class="ok">' + esc(done.join('\n')) + '</span>' + (kinds.length > 1 ? '<br><span class="note">保存が1つしか出ないときは、ブラウザが続けての保存を止めています。1つずつ押してください。</span>' : '');
+  } catch (e) { out.innerHTML = (done.length ? esc(done.join('\n')) + '<br>' : '') + '<span class="ng">' + esc(e.message) + '</span>'; }
+  btns.forEach(x => x.disabled = false);
+});
 
 // ---- 6. 訪問記録を書き出す ----
 $('#xRun').onclick = async () => {
