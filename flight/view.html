@@ -56,6 +56,21 @@
   .mapBtns .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
   .leaflet-popup-content{font-family:"Zen Kaku Gothic New",system-ui,sans-serif;font-size:13px;line-height:1.5;margin:10px 12px}
   .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+  .vhead{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+  .vhead b{font-size:30px;line-height:1.1;color:var(--accent);font-variant-numeric:tabular-nums}
+  .vhead .of{font-size:15px;color:var(--accent);font-weight:700}
+  .vbar{height:10px;margin:6px 0 8px;border-radius:5px}
+  .vbar i{border-radius:5px}
+  .vsub{display:flex;gap:6px;margin:10px 0 4px}
+  .vsub .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .vrow{display:flex;align-items:baseline;gap:8px;padding:9px 2px 9px calc(.8em + 8px);border-top:1px solid var(--line);color:var(--sub)}
+  .vrow .name{flex:1;min-width:0}
+  .vrow small,.vname small{color:var(--sub);margin-left:6px;font-weight:400}
+  .vmark{display:inline-block;width:1.1em;font-weight:700}
+  .vmark.on{color:var(--accent)}
+  .vmark.off{color:#c3c7cc}
+  .rhead{display:flex;justify-content:space-between}
+  .rhead span{font-weight:400;color:var(--sub)}
   @media (min-width:600px){ .stats{grid-template-columns:repeat(6,1fr)} .stat.wide{grid-column:span 6} }
 </style>
 </head>
@@ -79,13 +94,14 @@
 
 <script src="../common.js"></script>
 <script src="airports.js"></script>
+<script src="jpairports.js"></script>
 <script>
 'use strict';
 const KIND = 'flight';
 const KEY = { all: LS.k(KIND, 'all'), tab: LS.k(KIND, 'viewTab') };
 const DEFAULT_CABIN = '普通席';
 const TABS = [
-  ['list', '一覧'], ['year', '年ごと'], ['airline', '航空会社'], ['type', '機材'], ['airport', '空港'],
+  ['list', '一覧'], ['year', '年ごと'], ['airline', '航空会社'], ['type', '機材'], ['airport', '空港'], ['visit', '訪問'],
   ['map', '地図'], ['route', '路線'], ['reg', '機体'], ['fare', '運賃・クラス'],
 ];
 
@@ -272,6 +288,103 @@ R.airport = L => {
   }).join('');
 };
 
+// ---- 訪問(日本の空港96か所のうち、どこに降りたか) ----
+const AP_KIND = { 1: '拠点空港(会社管理)', 2: '拠点空港(国管理)', 3: '拠点空港(特定地方管理)', 4: '地方管理空港', 5: 'その他の空港', 6: '共用空港' };
+const AP_KIND_SHORT = { 1: '拠点', 2: '拠点', 3: '拠点', 4: '地方管理', 5: 'その他', 6: '共用' };
+const REGIONS = [['北海道', 1, 1], ['東北', 2, 7], ['関東', 8, 14], ['中部', 15, 23], ['近畿', 24, 30], ['中国', 31, 35], ['四国', 36, 39], ['九州', 40, 46], ['沖縄', 47, 47]];
+const PREFS = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
+// 記録の発・着(IATAコード。コードがない空港は呼び名か正式名)→ 日本の空港
+const JP_BY = new Map();
+for (const o of JP_AIRPORTS) for (const k of [o.code, o.nick, o.name, o.name.replace(/(空港|飛行場)$/, '')]) if (k && !JP_BY.has(k)) JP_BY.set(k, o);
+let visitMode = 'list';
+
+function visits(L) {
+  const V = new Map(); // 日本の空港 → その空港に発着した記録
+  const other = new Map(); // 一覧にない国内の発着地(ヘリポートなど)
+  for (const e of L) for (const k of new Set([e.from, e.to])) {
+    if (!k) continue;
+    const o = JP_BY.get(k);
+    if (o) { if (!V.has(o)) V.set(o, []); V.get(o).push(e); }
+    else if (!(AIRPORTS[k] && !AIRPORTS[k].jp)) other.set(k, (other.get(k) || 0) + 1);
+  }
+  return { V, other };
+}
+const firstVisit = o => { const e = first.airport[o.code] || first.airport[o.nick]; return e ? e.date : ''; };
+
+R.visit = L => {
+  const { V, other } = visits(L);
+  const total = JP_AIRPORTS.length, n = V.size;
+  const y = $('#year').value, q = $('#q').value.trim();
+  const kinds = [[[1, 2, 3], '拠点'], [[4], '地方管理'], [[5], 'その他'], [[6], '共用']].map(([ks, l]) => {
+    const A = JP_AIRPORTS.filter(o => ks.includes(o.kind));
+    return [l, `${A.filter(o => V.has(o)).length}/${A.length}`];
+  });
+  let html = `<div class="vhead"><b>${n}</b><span class="of">/ ${total} 空港</span>` +
+    `<span class="muted">${y || q ? '(絞り込んだ記録で降りた空港)' : `(${Math.round(n / total * 100)}%)`}</span></div>` +
+    `<div class="bar vbar"><i style="width:${(n / total * 100).toFixed(1)}%"></i></div>` +
+    tags(kinds) +
+    `<div class="vsub"><button type="button" class="chip${visitMode === 'list' ? ' on' : ''}" data-vmode="list">一覧</button>` +
+    `<button type="button" class="chip${visitMode === 'map' ? ' on' : ''}" data-vmode="map">地図</button></div>`;
+
+  if (visitMode === 'map') {
+    setTimeout(() => drawVisitMap(V), 0);
+    html += `<div id="mapWrap"><div id="map"></div></div>`;
+  } else {
+    for (const [rn, p0, p1] of REGIONS) {
+      const A = JP_AIRPORTS.filter(o => o.pc >= p0 && o.pc <= p1);
+      html += `<div class="ghead rhead">${rn}<span>${A.filter(o => V.has(o)).length} / ${A.length}</span></div>`;
+      for (const o of A) {
+        const sub = `${PREFS[o.pc - 1]}${o.code ? '・' + o.code : ''}・${AP_KIND_SHORT[o.kind]}${o.stop ? '・休止中' : ''}`;
+        const E = V.get(o);
+        if (E) {
+          const nameH = `<span class="vname"><span class="vmark on">✓</span>${esc(o.nick)}<small>${esc(sub)}</small></span>`;
+          html += grpLazy('v:' + o.name, nameH, `${E.length}回`, () =>
+            `<div class="kv"><span class="k">正式名</span>${esc(o.name)}(${esc(AP_KIND[o.kind])})</div>` +
+            `<div class="kv"><span class="k">初めて</span>${esc(firstVisit(o))}</div>` +
+            listHTML([...E].sort(desc)));
+        } else {
+          html += `<div class="vrow"><span class="name"><span class="vmark off">○</span>${esc(o.nick)}<small>${esc(sub)}</small></span></div>`;
+        }
+      }
+    }
+  }
+  if (other.size) html += `<p class="empty">この一覧にない国内の発着地:${esc([...other].map(([k, c]) => `${apName(k)}(${c}回)`).join('、'))}。ヘリポートなどは数えていません</p>`;
+  html += `<p class="muted" style="font-size:12px;margin:10px 0 0">空港の一覧:「国土数値情報(空港データ)」(国土交通省)を加工して作成</p>`;
+  return html;
+};
+
+async function drawVisitMap(V) {
+  const el = $('#map');
+  if (!el) return;
+  try { await loadLeaflet(); } catch (e) { el.innerHTML = `<p class="empty" style="padding:16px">${esc(e.message)}</p>`; return; }
+  if (!$('#map')) return;
+  if (map) { map.remove(); map = null; }
+  map = window.L.map('map', { zoomControl: true, attributionControl: true });
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors・空港:国土数値情報',
+  }).addTo(map);
+  mapLayer = window.L.featureGroup().addTo(map);
+  const accent = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#1e4f8f';
+  const maxN = Math.max(1, ...[...V.values()].map(E => E.length));
+  // 行っていない空港を先に描いて、行った空港を上に重ねる
+  for (const o of [...JP_AIRPORTS].sort((a, b) => V.has(a) - V.has(b))) {
+    const E = V.get(o);
+    const pop = `<b>${esc(o.nick)}</b>${o.code ? '(' + esc(o.code) + ')' : ''}<br>${esc(o.name)}・${esc(PREFS[o.pc - 1])}<br>${esc(AP_KIND[o.kind])}${o.stop ? '・休止中' : ''}<br>` +
+      (E ? `発着 ${E.length}回・初めて ${esc(firstVisit(o))}` : 'まだ降りていません');
+    const style = E
+      ? { radius: 5 + 7 * Math.sqrt(E.length / maxN), color: '#fff', weight: 1.5, fillColor: accent, fillOpacity: .9 }
+      : { radius: 4, color: '#8a9096', weight: 1.5, fillColor: '#fff', fillOpacity: .9 };
+    window.L.circleMarker([o.lat, o.lon], style).bindPopup(pop).addTo(mapLayer);
+  }
+  map.fitBounds([[24, 122.5], [45.6, 146]], { padding: [10, 10] });
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-vmode]');
+  if (!b) return;
+  visitMode = b.dataset.vmode;
+  render();
+});
+
 R.route = L => {
   const C = countBy(L, routeKey);
   if (!C.length) return '<p class="empty">記録がありません</p>';
@@ -424,7 +537,7 @@ function render() {
   const L = filtered();
   renderStats(L);
   bodies.clear();
-  if (tab !== 'map' && map) { map.remove(); map = null; }
+  if (map) { map.remove(); map = null; }
   $('#panel').innerHTML = R[tab](L);
 }
 
